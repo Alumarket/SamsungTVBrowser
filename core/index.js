@@ -516,7 +516,9 @@ function applyGlobalFeaturesForCard(card, bundle) {
 }
 
 function saveLastCard(card) {
-  if (!card) return;
+  // A transient document can inherit the opener's session storage.
+  // Never overwrite the last web profile with about:blank on unload.
+  if (!card || !/^https?:\/\//i.test(card.url || '')) return;
   try {
     var featureBundle = card.featureBundle;
     if (!featureBundle && card.bundle) {
@@ -1259,7 +1261,7 @@ function startUserscriptUrlWatcher() {
   function onUrlChange() {
     try {
       var currentUrl = window.location.href;
-      if (currentUrl === lastUrl) return;
+      if (currentUrl === lastUrl || !/^https?:\/\//i.test(currentUrl)) return;
       lastUrl = currentUrl;
 
       if (state.currentCard) {
