@@ -1,11 +1,11 @@
 {
-  "name": "@axelnanol/tizenportal",
-  "appName": "TizenPortal",
-  "version": "1120",
-  "description": "Universal Tizen Browser Shell",
+  "name": "@alumarket/samsung-tv-browser",
+  "appName": "Samsung TV Browser TEST",
+  "version": "0.1.0",
+  "description": "Independent test build based on TizenPortal 1120",
   "type": "module",
   "packageType": "mods",
-  "websiteURL": "https://axelnanol.github.io/tizenportal/dist/index.html?v=1120",
+  "websiteURL": "https://alumarket.github.io/SamsungTVBrowser/dist/index.html?v=0.1.0",
   "main": "dist/tizenportal.js",
   "keys": [
     "MediaPlayPause",
@@ -25,7 +25,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/axelnanol/tizenportal"
+    "url": "https://github.com/Alumarket/SamsungTVBrowser"
   },
   "scripts": {
     "build": "rollup -c",

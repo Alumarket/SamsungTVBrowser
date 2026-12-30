@@ -144,7 +144,7 @@ const VERSION = '__VERSION__';
 /**
  * Base URL of the TizenPortal GitHub Pages deployment
  */
-var PORTAL_BASE_URL = 'https://axelnanol.github.io/tizenportal/dist';
+var PORTAL_BASE_URL = 'https://alumarket.github.io/SamsungTVBrowser/dist';
 
 /**
  * TizenPortal's own favicon URL — used as a fallback icon for cards
@@ -783,7 +783,7 @@ async function init() {
 
     state.initialized = true;
     tpHud('Ready!');
-    log('TizenPortal ' + VERSION + ' ready');
+    log('Samsung TV Browser TEST ' + VERSION + ' ready');
 
   } catch (err) {
     error('Initialization failed: ' + err.message);
@@ -1043,6 +1043,8 @@ async function initTargetSite() {
   }
   
   state.currentCard = matchedCard;
+  log('[TV TEST] profile=' + (matchedCard.featureBundle || 'default') +
+      ' source=' + (directPayloadFound ? 'launch' : (lastCard && lastOrigin === currentOrigin ? 'session' : 'fallback')));
 
   installCardPersistenceHooks();
 
