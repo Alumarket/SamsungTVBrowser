@@ -91,6 +91,7 @@ function syncPlayer() {
   var root = document.fullscreenElement || document.webkitFullscreenElement;
   if (root && (root.matches('video,iframe,object,embed') || !root.querySelector('video'))) root = null;
   if (root === playerRoot) return;
+  moveThroughPlayer(null, null, visibleCenter());
   releaseVolume();
   playerRoot = root;
   (root || document.documentElement).appendChild(pointerElement);
@@ -193,21 +194,66 @@ function releaseVolume() {
   volumePanel = null;
 }
 
+// Synthetic mousemove alone neither enters a seek bar nor activates CSS :hover.
+var hoverPath = [];
+function sendMotion(el, type, point, related) {
+  var options = {view:window, clientX:point.x, clientY:point.y, relatedTarget:related,
+    bubbles:type !== 'enter' && type !== 'leave', cancelable:true};
+  if (window.PointerEvent) {
+    options.pointerId = 1;
+    options.pointerType = 'mouse';
+    options.isPrimary = true;
+    el.dispatchEvent(new PointerEvent('pointer'+type, options));
+  }
+  el.dispatchEvent(new MouseEvent('mouse'+type, options));
+}
+
+function moveThroughPlayer(target, root, point) {
+  var path = [];
+  for (var el = target; el; el = el.parentElement) {
+    path.push(el);
+    if (el === root) break;
+  }
+  var old = hoverPath;
+  hoverPath = path;
+  if (old[0] !== target) {
+    if (old.length) sendMotion(old[0], 'out', point, target);
+    old.forEach(function(node) {
+      if (path.indexOf(node) < 0) {
+        node.classList.remove('tp-seek-over');
+        sendMotion(node, 'leave', point, target);
+      }
+    });
+    if (target) sendMotion(target, 'over', point, old[0] || null);
+    for (var i=path.length-1; i>=0; i--) {
+      if (old.indexOf(path[i]) >= 0) continue;
+      if (path[i].matches('.vjs-progress-control,.vjs-progress-holder')) path[i].classList.add('tp-seek-over');
+      sendMotion(path[i], 'enter', point, old[0] || null);
+    }
+  }
+  if (target) sendMotion(target, 'move', point, null);
+}
+
 function playerHover(target, center) {
+  var root = target && (target.closest('.video-js') || target.closest('#movieplayer,.vjs-control-bar') || playerRoot);
+  if (root) {
+    var player = root.player;
+    if (player && typeof player.reportUserActivity === 'function') player.reportUserActivity();
+    if (player && typeof player.userActive === 'function' && !player.userActive()) player.userActive(true);
+    // Re-test after the controls have become interactive.
+    var actual = document.elementFromPoint(center.x, center.y);
+    if (actual && root.contains(actual)) target = actual;
+  }
+  moveThroughPlayer(root ? target : null, root, center);
   var panel = target && target.closest('.vjs-volume-panel');
   if (panel !== volumePanel) {
     releaseVolume();
     if (panel) {
       volumePanel = panel;
       panel.classList.add('tp-volume-open');
-      panel.dispatchEvent(new MouseEvent('mouseover', {bubbles:true, view:window, clientX:center.x, clientY:center.y}));
     }
   }
-  if (target && target.closest('.video-js,#movieplayer,.vjs-control-bar')) {
-    target.dispatchEvent(new MouseEvent('mousemove', {bubbles:true, view:window, clientX:center.x, clientY:center.y}));
-    return true;
-  }
-  return false;
+  return !!root;
 }
 
 function updatePointerPosition() {
@@ -262,6 +308,7 @@ export function enablePointer() {
 export function disablePointer() {
   if (!isActive) return;
   
+  moveThroughPlayer(null, null, visibleCenter());
   releaseVolume();
   temporaryPointer = false;
   isActive = false;
@@ -474,6 +521,15 @@ function clickAtPointer() {
   var targetElement = document.elementFromPoint(center.x, center.y);
   
   if (targetElement) {
+    var seek = targetElement.closest('.vjs-progress-control');
+    var bar = seek && seek.querySelector('.vjs-progress-holder');
+    if (bar) {
+      var bounds = bar.getBoundingClientRect();
+      if (bounds.width && center.x >= bounds.left && center.x <= bounds.right) {
+        simulateClick(bar, center.x, bounds.top + bounds.height/2);
+        return;
+      }
+    }
     var panel = targetElement.closest('.vjs-volume-panel,.vjs-volume-control,.vjs-volume-bar');
     var player = panel && panel.closest('.video-js,#movieplayer');
     var video = player && player.querySelector('video');
