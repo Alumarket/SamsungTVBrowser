@@ -51,6 +51,8 @@ export default {
    */
   apply: function(doc) {
     if (!doc) return;
+    // Let the TV compositor choose video and player menu layers.
+    if (!doc.getElementById('tp-hints')) return;
     injectCSS(doc, 'tp-gpu-hints', this.getCSS());
     TizenPortal.log('GPU hints: Applied hardware acceleration');
   },

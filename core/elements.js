@@ -1,3 +1,4 @@
+import { playerBusy } from './playback.js';
 /**
  * TizenPortal Element Registration System
  * 
@@ -590,6 +591,7 @@ function startRescanInterval() {
   if (rescanInterval) return;
   
   rescanInterval = setInterval(function() {
+    if (playerBusy()) return;
     processElements();
   }, 2000);
 }

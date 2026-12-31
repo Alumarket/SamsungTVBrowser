@@ -1,3 +1,4 @@
+import { playerBusy } from './playback.js';
 /**
  * TizenPortal Card Registration System
  * 
@@ -219,6 +220,7 @@ function startRescanInterval() {
   if (rescanInterval) return;
   
   rescanInterval = setInterval(function() {
+    if (playerBusy()) return;
     processCards();
   }, 2000);
 }

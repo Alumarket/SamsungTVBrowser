@@ -1,3 +1,4 @@
+import { playerBusy, monitorPlayback } from './playback.js';
 /**
  * TizenPortal Core Runtime
  * 
@@ -621,6 +622,7 @@ function startTextInputProtection() {
     }
   } else {
     textInputInterval = setInterval(function() {
+      if (playerBusy()) return;
       wrapTextInputs(TEXT_INPUT_SELECTOR);
     }, 2000);
   }
@@ -1081,7 +1083,8 @@ async function initTargetSite() {
   
   // Create color button hints
   createSiteToast();
-  log('Color hints created');
+  monitorPlayback(log);
+  showToast('TV TEST ' + VERSION + ' | Video', 2500);
 }
 
 function installCardPersistenceHooks() {
@@ -2160,7 +2163,7 @@ function injectOverlayStyles() {
 }
 
 /**
- * Create color button hints for target sites
+ * Create the site notification container
  */
 function createSiteToast() {
   // Create toast element (used by showToast)
