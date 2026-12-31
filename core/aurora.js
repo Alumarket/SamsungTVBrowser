@@ -42,12 +42,23 @@ button.main{background:var(--shine),#ffffff26;box-shadow:var(--rim);height:3.1em
 button:hover,button:focus,button.chosen{background:var(--ice);color:#101724;outline:2px solid #fff;outline-offset:3px}
 small{display:block;text-align:center;font-size:.82em;color:#e3eaf6;margin-top:.75em;white-space:pre-wrap}
 aside{text-align:center;color:var(--ice);margin-top:.8em;font-size:.9em}
-aside button{margin:.25em;font-weight:bold;min-width:5em}
+
+.resolution{font-size:.94em;display:flex;align-items:center;gap:.6em;background:var(--shine),#ffffff0e}
+.resolution:before{content:"";width:1.15em;height:.8em;border:2px solid currentColor;border-radius:.22em}
+.resolution:after{content:"";width:.4em;height:.4em;border-left:2px solid;border-top:2px solid;transform:rotate(45deg);margin:.22em .18em 0 0}
+.resolution[aria-expanded=true]{color:#111827;background:var(--ice)}
+aside.picker{position:absolute;right:4.9em;bottom:calc(100% + .6em);margin:0;padding:.55em;width:14.5em;max-height:62vh;overflow:auto;text-align:left;background:var(--shine),#101622f7;box-shadow:var(--rim);border:1px solid #ffffff45;border-radius:1.25em;color:white}
+aside.picker:before{content:"CALIDAD";display:block;letter-spacing:.15em;font-size:.76em;font-weight:bold;color:var(--ice);padding:.65em .95em .85em}
+aside button{width:100%;display:flex;align-items:center;text-align:left;gap:.6em;border:0;background:none;font-weight:bold;border-radius:.75em;outline:none!important}
+aside button:before{content:"";width:1.2em}
+aside button[aria-checked=true]:before{content:"\\2713"}
+aside button[data-tag]:after{content:attr(data-tag);margin-left:auto;font-size:.72em;padding:.18em .42em;border-radius:.4em;background:#819cc744;letter-spacing:.05em}
+
 output{box-shadow:var(--rim)}
 </style><video playsinline></video><section><div><i></i></div>
 <header><article><b>AURORA</b><span></span></article>
 <nav><button data-key="37" aria-label="Retroceder">&#8630; 30</button><button class="main" data-key="13" aria-label="Reproducir o pausar"></button><button data-key="39" aria-label="Adelantar">30 &#8631;</button></nav>
-<footer><button class="resolution" data-key="38">HD</button><button data-key="27" aria-label="Volver">&#8617;</button></footer></header><small></small></section>`;
+<footer><button class="resolution" aria-label="Calidad" aria-haspopup="menu" aria-expanded="false" data-key="405">HD</button><button data-key="27" aria-label="Volver">&#8617;</button></footer></header><small></small></section>`;
     var v = shadow.querySelector('video');
     var panel = shadow.querySelector('section');
     var status = shadow.querySelector('span');
@@ -74,6 +85,46 @@ output{box-shadow:var(--rim)}
     var main = shadow.querySelector('.main');
     var resolution = shadow.querySelector('.resolution');
     var skips = shadow.querySelectorAll('nav button:not(.main)');
+    var order = [], hoverTimer, mouseMenu = false;
+    function openQuality(mouse) {
+      if (!ready || closed || cancelLookup || target != null || quality >= 0) return;
+      scanMenu();
+      order = sources.map(function(x,i){return i;}).sort(function(a,b){
+        return parseInt(sources[b].label,10)-parseInt(sources[a].label,10);
+      });
+      quality = selected;
+      mouseMenu = mouse;
+      menu.textContent = '';
+      menu.className = 'picker';
+      menu.setAttribute('role','menu');
+      order.forEach(function(i){
+        var row = document.createElement('button');
+        row.textContent = sources[i].label;
+        row.dataset.index = i;
+        row.setAttribute('role','menuitemradio');
+        row.setAttribute('aria-checked',String(i === selected));
+        var h = parseInt(sources[i].label,10);
+        if (h >= 720) row.dataset.tag = h >= 2160 ? '4K' : h >= 1440 ? 'QHD' : h >= 1080 ? 'FHD' : 'HD';
+        menu.appendChild(row);
+      });
+      show();
+    }
+    function leaveQuality() {
+      clearTimeout(hoverTimer);
+      if (mouseMenu) hoverTimer = setTimeout(function(){
+        if (mouseMenu && quality >= 0 && !closed) {
+          quality = -1;
+          show();
+        }
+      },450);
+    }
+    resolution.onmouseenter = function(){ clearTimeout(hoverTimer); openQuality(true); };
+    menu.onmouseenter = function(){ clearTimeout(hoverTimer); };
+    resolution.onmouseleave = menu.onmouseleave = leaveQuality;
+    menu.onmouseover = function(e){
+      var row = e.target.closest('button');
+      if (quality >= 0 && row) { quality = Number(row.dataset.index); show(); }
+    };
     panel.addEventListener('click',function(e) {
       var btn = e.target.closest('button');
       if (!btn || !ready || !active) return;
@@ -81,7 +132,7 @@ output{box-shadow:var(--rim)}
         quality = Number(btn.dataset.index);
         active(13);
       } else {
-        if (btn === resolution && !v.paused) v.pause();
+        if (btn === resolution) { clearTimeout(hoverTimer); mouseMenu = false; openQuality(false); return; }
         active(Number(btn.dataset.key));
       }
     });
@@ -274,46 +325,68 @@ output{box-shadow:var(--rim)}
       v.currentTime = point(e);
       show();
     };
-    host.onmousemove = function(){ show(); };
+    host.onmousemove = function(){
+      if (panel.hidden) show();
+      else if (ready && !v.paused && quality < 0 && !cancelLookup) {
+        clearTimeout(hide);
+        hide = setTimeout(function(){panel.hidden=true;},3500);
+      }
+    };
     var hide, timeout, closed = false, ready = false;
     function clock(n) { return Math.floor(n/60) + ':' + ('0'+Math.floor(n%60)).slice(-2); }
+    function progress() {
+      if (panel.hidden || closed) return;
+      var text = ready ? (v.paused ? 'Pausa   ' : '') + clock(v.currentTime) + ' / ' + clock(v.duration) + '   |   Vol ' + (v.muted ? 0 : Math.round(v.volume*100)) + '%' : 'Abriendo MP4...';
+      if (text !== status.textContent) status.textContent = text;
+      var percent = ready && v.duration ? 100*v.currentTime/v.duration : 0;
+      knob.style.left = (ready && target != null ? 100*target/v.duration : percent)+'%';
+      bar.style.width = percent+'%';
+    }
     function paint() {
       if (panel.hidden) return;
-      if (cancelLookup) { menu.textContent = "Consultando calidad en el sitio..."; return; }
-      knob.style.left = (ready ? 100*(target == null ? v.currentTime : target)/v.duration : 0)+'%';
-      menu.hidden = !ready || !v.paused;
-      main.textContent = v.paused ? '\u25b6' : '\u275a\u275a';
+      progress();
+      resolution.setAttribute('aria-expanded',String(quality >= 0));
+      menu.hidden = quality < 0 && target == null && !cancelLookup;
+      if (quality < 0) {
+        mouseMenu = false;
+        clearTimeout(hoverTimer);
+        menu.className = '';
+        menu.removeAttribute('role');
+        menu.textContent = cancelLookup ? 'Consultando calidad en el sitio...' :
+          target == null ? '' : 'Destino   '+clock(target)+'    |    Inicio   '+clock(anchor);
+      } else {
+        Array.prototype.forEach.call(menu.children,function(row) {
+          var focused = Number(row.dataset.index) === quality;
+          row.classList.toggle('chosen',focused);
+          if (focused && !mouseMenu) {
+            if (row.offsetTop < menu.scrollTop) menu.scrollTop = row.offsetTop;
+            if (row.offsetTop+row.offsetHeight > menu.scrollTop+menu.clientHeight)
+              menu.scrollTop = row.offsetTop+row.offsetHeight-menu.clientHeight;
+          }
+        });
+      }
+      main.textContent = quality >= 0 ? 'OK' : v.paused ? '\u25b6' : '\u275a\u275a';
       resolution.textContent = ready ? v.videoHeight+'p' : 'HD';
       skips[0].textContent = quality>=0 ? '<' : v.paused ? '-1 s' : '\u21b6 30';
       skips[1].textContent = quality>=0 ? '>' : v.paused ? '+1 s' : '30 \u21b7';
-      menu.textContent = '';
-      if (quality >= 0 && sources.length > 1) {
-        sources.forEach(function(x,i) {
-          var chip = document.createElement('button');
-          chip.textContent = x.label;
-          chip.dataset.index = i;
-          if (i === quality) chip.className = 'chosen';
-          menu.appendChild(chip);
-        });
-      } else if (quality >= 0) menu.textContent = 'Solo '+sources[0].label+' detectada. Elige otra calidad en el sitio.';
-      else if (target != null) menu.textContent = 'Destino   '+clock(target)+'    |    Inicio   '+clock(anchor);
-      hint.textContent = quality >= 0 ? 'Calidad   <   '+sources[quality].label+'   >     OK  Elegir      Atr\u00e1s  Cancelar' :
+      hint.textContent = quality >= 0 ? 'Arriba / Abajo   Calidad     OK  Elegir      Atr\u00e1s  Cancelar' :
         target != null ? 'Izq / Der   1 s     Mantener   Avance r\u00e1pido     OK   Reproducir aqu\u00ed     Atr\u00e1s   Cancelar' :
         v.paused && ready ? 'OK   Reproducir     Izq / Der   Buscar por segundo     Arriba   Calidad     Atr\u00e1s   Salir' :
-        'OK   Pausa y calidad     Izq / Der   30 s     Arriba / Abajo   Volumen     Atr\u00e1s   Salir';
-      status.textContent = ready ? (v.paused ? 'Pausa   ' : '') + clock(v.currentTime) + ' / ' + clock(v.duration) + '   ' + '   ·   Vol ' + (v.muted ? 0 : Math.round(v.volume*100)) + '%' : 'Abriendo MP4…';
-      bar.style.width = (v.duration ? 100*v.currentTime/v.duration : 0) + '%';
+        'OK   Pausa     Amarillo   Calidad     Izq / Der   30 s     Arriba / Abajo   Volumen     Atr\u00e1s   Salir';
+
     }
     function show() {
       panel.hidden = false;
       paint();
       clearTimeout(hide);
-      if (ready && !v.paused) hide = setTimeout(function(){ panel.hidden = true; },3500);
+      if (ready && !v.paused && quality < 0 && !cancelLookup) hide = setTimeout(function(){ panel.hidden = true; },3500);
     }
     function blockOriginal() { original.pause(); }
     function close(reason) {
       if (closed) return;
       closed = true;
+      clearTimeout(hoverTimer);
+      clearTimeout(frameTimer);
       if (cancelLookup) cancelLookup();
       active = null;
       clearTimeout(hide);
@@ -347,6 +420,18 @@ output{box-shadow:var(--rim)}
         if (!closed && err.name !== 'AbortError') close('play failed');
       });
     }
+    var frameTimer;
+    function samplePlayback() {
+      clearTimeout(frameTimer);
+      if (!v.getVideoPlaybackQuality) return;
+      var before = v.getVideoPlaybackQuality();
+      var height = v.videoHeight;
+      frameTimer = setTimeout(function(){
+        if (closed || !ready || v.paused || v.videoHeight !== height) return;
+        var after = v.getVideoPlaybackQuality();
+        log('[Aurora] '+height+'p 10s frames='+(after.totalVideoFrames-before.totalVideoFrames)+' dropped='+(after.droppedVideoFrames-before.droppedVideoFrames));
+      },10000);
+    }
     function open() {
       if (closed) return;
       document.documentElement.appendChild(host);
@@ -362,11 +447,11 @@ output{box-shadow:var(--rim)}
       v.onplaying = function(){
         if (closed) return;
         clearTimeout(timeout);
-        if (!ready) log('[Aurora] playing');
+        if (!ready) { log('[Aurora] playing'); samplePlayback(); }
         ready = true;
         show();
       };
-      v.ontimeupdate = paint;
+      v.ontimeupdate = progress;
       v.onpause = function(){ if (!closed) show(); };
       v.onseeked = function(){ log('[Aurora] seeked t=' + v.currentTime.toFixed(1)); };
       v.onerror = function(){ close('media error ' + (v.error ? v.error.code : 0)); };
@@ -383,13 +468,16 @@ output{box-shadow:var(--rim)}
       }
       if ([27,10009,413,8].includes(k)) return close('back');
       if (!ready) return;
-      if (v.paused && k === 38 && target == null && quality < 0) {
-        scanMenu();
-        quality = selected;
-        show(); return;
+      if (k === 405 && quality >= 0) { quality = -1; show(); return; }
+      if ((k === 405 || (v.paused && k === 38)) && target == null && quality < 0) {
+        openQuality(false); return;
       }
       if (quality >= 0) {
-        if (k === 37 || k === 39) quality = (quality + sources.length + (k===37 ? -1 : 1)) % sources.length;
+        mouseMenu = false;
+        if ([37,38,39,40].includes(k)) {
+          var direction = k===37 || k===38 ? -1 : 1;
+          quality = order[(order.indexOf(quality)+order.length+direction)%order.length];
+        }
         if ([13,10252,32,415].includes(k)) {
           var nextQuality = quality;
           quality = -1;

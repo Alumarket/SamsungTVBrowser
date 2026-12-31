@@ -1,6 +1,6 @@
 // Avoid background DOM scans while a large player is active, even during buffering.
 export function playerBusy() {
-  if (document.fullscreenElement || document.webkitFullscreenElement) return true;
+  if (document.getElementById("tp-aurora") || document.fullscreenElement || document.webkitFullscreenElement) return true;
   var videos = document.getElementsByTagName('video');
   for (var i=0; i<videos.length; i++) {
     var v = videos[i];
