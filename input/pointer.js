@@ -162,8 +162,33 @@ function visibleCenter() {
   return { x: posX, y: posY };
 }
 
+var volumeVideo = null;
 var volumePanel = null;
+function endVolume() {
+  volumeVideo = null;
+  pointerElement.removeAttribute('data-volume');
+}
+function volumeKey(code) {
+  if (!volumeVideo) return false;
+  if (!volumeVideo.isConnected || code === KEYS.ENTER) {
+    endVolume();
+    return true;
+  }
+  if (![KEYS.LEFT,KEYS.RIGHT,KEYS.UP,KEYS.DOWN].includes(code)) return false;
+  var delta = code === KEYS.UP || code === KEYS.RIGHT ? 5 : -5;
+  var level = Math.min(100,Math.max(0,Math.round(volumeVideo.volume*100)+delta));
+  try {
+    volumeVideo.volume = level/100;
+    volumeVideo.muted = level === 0;
+    pointerElement.setAttribute('data-volume', Math.round(volumeVideo.volume*100)+'%');
+  } catch (err) {
+    pointerElement.setAttribute('data-volume','N/A');
+  }
+  return true;
+}
+
 function releaseVolume() {
+  endVolume();
   if (volumePanel) volumePanel.classList.remove('tp-volume-open');
   volumePanel = null;
 }
@@ -196,6 +221,7 @@ function updatePointerPosition() {
   
   // Update hover highlight
   var center = visibleCenter();
+  if (volumeVideo) return;
   var overPlayer = playerHover(document.elementFromPoint(center.x, center.y), center);
   if (playerRoot) {
     if (overPlayer) return;
@@ -307,6 +333,8 @@ export function handlePointerKeyDown(event) {
   
   var keyCode = event.keyCode;
   
+  if (keyCode === KEYS.ENTER && event.repeat) return true;
+  if (volumeKey(keyCode)) return true;
   // Track key hold start time for acceleration
   if (!event.repeat && !keyHoldStart[keyCode]) {
     keyHoldStart[keyCode] = Date.now();
@@ -318,6 +346,11 @@ export function handlePointerKeyDown(event) {
               holdDuration > ACCEL_THRESHOLD_MEDIUM ? MOVE_SPEED_MEDIUM :
               MOVE_SPEED_BASE;
   
+  var center = visibleCenter();
+  var hit = document.elementFromPoint(center.x, center.y);
+  if (hit && hit.closest('.vjs-control-bar,.vjs-menu,[role="menu"],.vjs-volume-panel')) {
+    speed = Math.min(speed, event.repeat ? 9 : 4);
+  }
   var handled = false;
   var scrollDirection = 0;
   
@@ -441,6 +474,14 @@ function clickAtPointer() {
   var targetElement = document.elementFromPoint(center.x, center.y);
   
   if (targetElement) {
+    var panel = targetElement.closest('.vjs-volume-panel,.vjs-volume-control,.vjs-volume-bar');
+    var player = panel && panel.closest('.video-js,#movieplayer');
+    var video = player && player.querySelector('video');
+    if (video) {
+      volumeVideo = video;
+      pointerElement.setAttribute('data-volume', Math.round(video.muted ? 0 : video.volume*100)+'%');
+      return;
+    }
     simulateClick(targetElement, center.x, center.y);
   }
 }
@@ -457,7 +498,7 @@ function simulateClick(element, x, y) {
   console.log('TizenPortal: Clicking on', element.tagName, element.className);
   
   // Focus the element first
-  if (!playerRoot && element.focus) {
+  if (!playerRoot && !element.closest('.video-js,#movieplayer,.vjs-menu,[role=menu]') && element.focus) {
     try {
       element.focus({ preventScroll: true });
     } catch (err) {

@@ -1904,6 +1904,7 @@ function injectOverlayStyles() {
     '.vjs-volume-panel.tp-volume-open .vjs-volume-control {visibility:visible!important;opacity:1!important;display:flex!important;pointer-events:auto!important}',
     '.vjs-volume-panel.tp-volume-open .vjs-volume-horizontal {width:5em!important;height:100%!important}',
     '.vjs-volume-panel.tp-volume-open .vjs-volume-vertical {height:8em!important;width:3em!important}',
+    '#tp-pointer[data-volume]::after {content:attr(data-volume);position:absolute;bottom:32px;left:-22px;background:#102134;color:white;font: bold 18px sans-serif;padding:6px 10px;border-radius:8px;pointer-events:none}',
     '.tp-pointer {',
     '  position: fixed;',
     '  width: 28px;',
