@@ -115,6 +115,15 @@ function buildRegexPatterns() {
  * Selectors for elements to remove from DOM
  * More aggressive than CSS hiding - removes the element entirely
  */
+// Site-specific cosmetic targets identified from https://easylist.to/easylist/easylist.txt
+// Keep the normal allowlist and existing mutation observer in both modes.
+function activeSelectors() {
+  var rules = state.strict ? AD_SELECTORS.concat(STRICT_AD_SELECTORS) : AD_SELECTORS;
+  if (!/(^|\.)eporner\.com$/i.test(window.location.hostname)) return rules;
+  return rules.concat(['#addesktop', '#admobileoutstream', '#btasd',
+    '#deskadmiddle', '#movieplayer-box-adv', '.vjs-inplayer-container']);
+}
+
 var AD_SELECTORS = [
   // Google Ads
   'ins.adsbygoogle',
@@ -399,10 +408,7 @@ export default {
     var self = this;
     
     // Get selectors based on strict mode
-    var selectors = AD_SELECTORS;
-    if (state.strict) {
-      selectors = AD_SELECTORS.concat(STRICT_AD_SELECTORS);
-    }
+    var selectors = activeSelectors();
     
     // Register removal using a single combined selector
     var adSelectorString = selectors.join(', ');
@@ -497,10 +503,7 @@ export default {
    */
   removeAds: function(doc) {
     var removed = 0;
-    var selectors = AD_SELECTORS;
-    if (state.strict) {
-      selectors = AD_SELECTORS.concat(STRICT_AD_SELECTORS);
-    }
+    var selectors = activeSelectors();
     
     for (var i = 0; i < selectors.length; i++) {
       try {
@@ -630,6 +633,10 @@ export default {
     var id = el.id || '';
     if (id === 'main' || id === 'content' || id === 'app' || id === 'root') return false;
     
+    // Preserve the player if the site reuses an ad wrapper for playback.
+    if (el.matches && el.matches('video, .video-js, .vjs-control-bar, .vjs-big-play-button')) return false;
+    if (el.querySelector && el.querySelector('.video-js, .vjs-control-bar, .vjs-big-play-button, video[controls]')) return false;
+
     // Don't remove navigation
     if (tag === 'nav' || tag === 'header' || tag === 'footer') return false;
 

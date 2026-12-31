@@ -1,11 +1,11 @@
 {
   "name": "@alumarket/samsung-tv-browser",
   "appName": "Samsung TV Browser TEST",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Independent test build based on TizenPortal 1120",
   "type": "module",
   "packageType": "mods",
-  "websiteURL": "https://alumarket.github.io/SamsungTVBrowser/dist/index.html?v=0.1.0",
+  "websiteURL": "https://alumarket.github.io/SamsungTVBrowser/dist/index.html?v=0.1.1",
   "main": "dist/tizenportal.js",
   "keys": [
     "MediaPlayPause",

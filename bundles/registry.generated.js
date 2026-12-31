@@ -16,7 +16,7 @@ export var bundles = {
 };
 
 export var bundleMeta = {
-  'adblock': { jsBytes: 35038, cssBytes: 7880 },
+  'adblock': { jsBytes: 34499, cssBytes: 7880 },
   'audiobookshelf': { jsBytes: 50013, cssBytes: 72606 },
   'default': { jsBytes: 1565, cssBytes: 119 },
   'example-elements': { jsBytes: 7073, cssBytes: 928 }
