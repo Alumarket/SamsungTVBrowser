@@ -69,16 +69,55 @@ var keyHoldStart = {};
  */
 export function initPointer() {
   createPointerElement();
+  document.addEventListener('fullscreenchange', syncPlayer);
+  document.addEventListener('webkitfullscreenchange', syncPlayer);
+  window.addEventListener('keydown', playerKey, true);
+  window.addEventListener('keyup', playerKey, true);
   
   // Check if pointer mode was previously enabled
   if (configRead('pointerMode')) {
     enablePointer();
   }
+  syncPlayer();
 }
 
 /**
  * Create the pointer DOM element
  */
+var playerRoot = null;
+var temporaryPointer = false;
+
+function syncPlayer() {
+  var root = document.fullscreenElement || document.webkitFullscreenElement;
+  if (root && (root.matches('video,iframe,object,embed') || !root.querySelector('video'))) root = null;
+  if (root === playerRoot) return;
+  playerRoot = root;
+  (root || document.documentElement).appendChild(pointerElement);
+  clearHoverHighlight();
+  keyHoldStart = {};
+  if (root) {
+    temporaryPointer = temporaryPointer || !isActive;
+    isActive = true;
+    pointerElement.classList.add('visible');
+    posX = window.innerWidth / 2;
+    posY = window.innerHeight / 2;
+  } else if (temporaryPointer) {
+    isActive = false;
+    pointerElement.classList.remove('visible');
+    temporaryPointer = false;
+  }
+  if (isActive) updatePointerPosition();
+}
+
+function playerKey(event) {
+  if (!playerRoot || !isActive || ![13,37,38,39,40].includes(event.keyCode)) return;
+  if (event.target && (event.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(event.target.tagName))) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (event.type === 'keyup') handlePointerKeyUp(event);
+  else if (event.keyCode !== 13 || !event.repeat) handlePointerKeyDown(event);
+}
+
 function createPointerElement() {
   if (pointerElement) return;
   
@@ -133,6 +172,13 @@ function updatePointerPosition() {
   
   // Update hover highlight
   var center = visibleCenter();
+  if (playerRoot) {
+    var target = document.elementFromPoint(center.x, center.y);
+    if (target && playerRoot.contains(target)) {
+      target.dispatchEvent(new MouseEvent('mousemove', { bubbles:true, clientX:center.x, clientY:center.y, view:window }));
+    }
+    return;
+  }
   updateHoverHighlight(center.x, center.y);
 }
 
@@ -164,6 +210,7 @@ export function enablePointer() {
 export function disablePointer() {
   if (!isActive) return;
   
+  temporaryPointer = false;
   isActive = false;
   configWrite('pointerMode', false);
   
@@ -296,7 +343,7 @@ export function handlePointerKeyDown(event) {
     updatePointerPosition();
     
     // Handle scrolling if needed
-    if (scrollDirection !== 0) {
+    if (!playerRoot && scrollDirection !== 0) {
       scrollPage(scrollDirection);
     }
     
@@ -383,7 +430,7 @@ function simulateClick(element, x, y) {
   console.log('TizenPortal: Clicking on', element.tagName, element.className);
   
   // Focus the element first
-  if (element.focus) {
+  if (!playerRoot && element.focus) {
     try {
       element.focus({ preventScroll: true });
     } catch (err) {

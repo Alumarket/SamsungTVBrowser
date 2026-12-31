@@ -1080,7 +1080,7 @@ async function initTargetSite() {
   log('Diagnostics panel initialized');
   
   // Create color button hints
-  createSiteHints();
+  createSiteToast();
   log('Color hints created');
 }
 
@@ -1588,7 +1588,6 @@ async function applyLateCardBundle(card) {
     featureLoader.resetBundleNavigableSelectors();
 
     state.currentCard = card;
-    if (updateSiteHints) updateSiteHints(card.hintsPosition);
     applyUserAgentOverride(resolveUserAgentMode(card));
     await applyBundleToPage(card);
   } catch (e) {
@@ -2163,107 +2162,12 @@ function injectOverlayStyles() {
 /**
  * Create color button hints for target sites
  */
-var updateSiteHints = null;
-function createSiteHints() {
+function createSiteToast() {
   // Create toast element (used by showToast)
   var toast = document.createElement('div');
   toast.id = 'tp-toast';
   document.body.appendChild(toast);
   
-  // Create hints bar
-  var hints = document.createElement('div');
-  hints.className = 'tp-site-hints';
-  hints.innerHTML = [
-    '<div class="tp-site-hint"><div class="tp-site-hint-key red"></div><div class="tp-site-hint-text"><span>Address</span><span class="tp-site-hint-sub">Hold: Reload</span></div></div>',
-    '<div class="tp-site-hint"><div class="tp-site-hint-key green"></div><div class="tp-site-hint-text"><span>Mouse</span><span class="tp-site-hint-sub">Hold: Focus</span></div></div>',
-    '<div class="tp-site-hint"><div class="tp-site-hint-key yellow"></div><div class="tp-site-hint-text"><span>Portal</span><span class="tp-site-hint-sub">Hold: Add Site</span></div></div>',
-    '<div class="tp-site-hint"><div class="tp-site-hint-key blue"></div><div class="tp-site-hint-text"><span>Console</span><span class="tp-site-hint-sub">Hold: Safe Mode</span></div></div>',
-  ].join('');
-  // Portal storage belongs to a different origin. Without an explicit
-  // preference, keep the site unobstructed until a payload arrives.
-  var hintPosition;
-  function syncVideoHints() {
-    var player = Array.prototype.some.call(document.querySelectorAll('video'), function(v) {
-      return v.getBoundingClientRect().width >= window.innerWidth * 0.35;
-    });
-    var hide = hintPosition === 'off' || player || document.fullscreenElement || document.webkitFullscreenElement;
-    if (hide) {
-      if (hints.parentNode) hints.parentNode.removeChild(hints);
-    } else if (!hints.parentNode) {
-      document.documentElement.appendChild(hints);
-    }
-  }
-  updateSiteHints = function(position) {
-    hintPosition = position || 'off';
-    applyHintsPosition(hints, hintPosition);
-    syncVideoHints();
-  };
-  updateSiteHints(state.currentCard && state.currentCard.hintsPosition);
-  ['loadstart','loadedmetadata','playing','pause','ended','emptied','fullscreenchange','webkitfullscreenchange'].forEach(function(type) {
-    document.addEventListener(type, syncVideoHints, true);
-  });
-  window.addEventListener('resize', syncVideoHints);
-  window.addEventListener('pageshow', syncVideoHints);
-
-  // Define click actions: color -> { short, long }
-  var siteHintConfig = {
-    'red':    { short: 'addressbar',  long: 'reload' },
-    'green':  { short: 'pointerMode', long: 'focusHighlight' },
-    'yellow': { short: 'preferences', long: 'addSite' },
-    'blue':   { short: 'diagnostics', long: 'safeMode' }
-  };
-
-  var hintElements = hints.querySelectorAll('.tp-site-hint');
-  for (var i = 0; i < hintElements.length; i++) {
-    var hint = hintElements[i];
-    var keyEl = hint.querySelector('.tp-site-hint-key');
-    if (!keyEl) continue;
-
-    var color = null;
-    if (keyEl.classList.contains('red')) color = 'red';
-    else if (keyEl.classList.contains('green')) color = 'green';
-    else if (keyEl.classList.contains('yellow')) color = 'yellow';
-    else if (keyEl.classList.contains('blue')) color = 'blue';
-
-    if (!color || !siteHintConfig[color]) continue;
-
-    var cfg = siteHintConfig[color];
-
-    hint.setAttribute('data-action', cfg.short);
-    hint.style.cursor = 'pointer';
-
-    // Short-press click on the whole hint element
-    hint.addEventListener('click', function(e) {
-      if (e.target && e.target.classList.contains('tp-site-hint-sub')) return;
-      var action = this.getAttribute('data-action');
-      if (action) {
-        executeColorAction(action);
-      }
-    });
-
-    // Long-press click on the sub-text element
-    var subEl = hint.querySelector('.tp-site-hint-sub');
-    if (subEl && cfg.long) {
-      subEl.setAttribute('data-action', cfg.long);
-      subEl.style.cursor = 'pointer';
-      subEl.addEventListener('click', function(e) {
-        e.stopPropagation();
-        var action = this.getAttribute('data-action');
-        if (action) {
-          executeColorAction(action);
-        }
-      });
-    }
-
-    hint.addEventListener('mouseenter', function() {
-      this.style.opacity = '1';
-      this.style.color = '#ffffff';
-    });
-    hint.addEventListener('mouseleave', function() {
-      this.style.opacity = '';
-      this.style.color = '';
-    });
-  }
 }
 
 /**
@@ -2564,7 +2468,6 @@ function applyHintsPosition(element, position) {
 }
 
 function setPortalHintsPosition(position) {
-  if (updateSiteHints) updateSiteHints(position);
   var hints = document.getElementById('tp-hints');
   if (!hints) return;
   var pos = position || 'bottom-left';
