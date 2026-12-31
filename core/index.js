@@ -2732,7 +2732,9 @@ function navigateUrl(url) {
  * @param {string} message - Message to display
  * @param {number} duration - Duration in milliseconds (default 3000)
  */
+var toastTimer;
 function showToast(message, duration) {
+  clearTimeout(toastTimer);
   duration = duration || 3000;
   
   // Use standard toast element (created on both portal and target sites)
@@ -2749,7 +2751,7 @@ function showToast(message, duration) {
   toast.classList.add('visible');
   toast.style.opacity = '1';
 
-  setTimeout(function() {
+  toastTimer = setTimeout(function() {
     toast.classList.remove('visible');
     toast.style.opacity = '0';
   }, duration);

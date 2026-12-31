@@ -69,6 +69,12 @@ var keyHoldStart = {};
  */
 export function initPointer() {
   createPointerElement();
+  function leaveCard() {
+    if (cardHover) moveThroughPlayer(null,null,cardHover.point);
+  }
+  window.addEventListener('pagehide',leaveCard);
+  window.addEventListener('scroll',leaveCard,true);
+  document.addEventListener('visibilitychange',leaveCard);
   document.addEventListener('fullscreenchange', syncPlayer);
   document.addEventListener('webkitfullscreenchange', syncPlayer);
   window.addEventListener('keydown', playerKey, true);
@@ -201,7 +207,7 @@ var inspectedSheets = new WeakSet();
 var lastMotion = null;
 
 // Keep relative sprite URLs and media conditions in the original stylesheet.
-// Only mirror player preview selectors, once per accessible sheet.
+// Mirror player and thumbnail hover rules once per accessible sheet.
 function mirrorSeekStyles() {
   function visit(group) {
     var rules = group.cssRules;
@@ -212,9 +218,13 @@ function mirrorSeekStyles() {
         continue;
       }
       var selector = rule.selectorText;
-      if (selector.indexOf(':hover') < 0 || !/vjs-(progress|mouse-display|thumbnail|preview)|seek-preview/i.test(selector)) continue;
+      if (selector.indexOf(':hover') < 0) continue;
+      var cardRule = /[.](mb|mbcontent|mbimg|thumb|thumbnail|video-card|video-item)\b/i.test(selector);
+      if (!cardRule && !/vjs-(progress|mouse-display|thumbnail|preview)|seek-preview/i.test(selector)) continue;
+      // Never duplicate unrelated selectors from comma-separated lists.
+      if (cardRule && selector.indexOf(',') >= 0) continue;
       try {
-        group.insertRule(selector.replace(/:hover\b/g, '.tp-seek-path') + '{' + rule.style.cssText + '}', i+1);
+        group.insertRule(selector.replace(/:hover\b/g, cardRule ? '.tp-card-over' : '.tp-seek-path') + '{' + rule.style.cssText + '}', i+1);
       } catch (ignore) { /* read-only rule */ }
     }
   }
@@ -244,7 +254,65 @@ function sendMotion(el, type, point, related) {
   el.dispatchEvent(new MouseEvent('mouse'+type, options));
 }
 
+// Only one card receives synthetic hover. Delay entry to skip cards in transit.
+var cardHover = null;
+function endCard() {
+  if (!cardHover) return;
+  clearTimeout(cardHover.timer);
+  hoverPath.forEach(function(n){ n.classList.remove('tp-card-over'); });
+  cardHover = null;
+}
+function hoverCard(hit, point) {
+  if (!hit || !/(^|[.])eporner[.]com$/i.test(location.hostname) ||
+      hit.closest('button,input,nav,[data-lab-hidden],.ads,.advertisement')) return false;
+  var box = hit.closest('.mb,.video-card,.video-item,article,a[href*="/video-"],a[href*="/hd-porn/"]');
+  if (!box) return false;
+  box = box.closest('.mb,.video-card,.video-item,article') || box;
+  var link = box.matches('a') ? box : box.querySelector('a[href*="/video-"],a[href*="/hd-porn/"]');
+  if (!link || link.origin !== location.origin) return false;
+  if (cardHover && cardHover.box === box && cardHover.image.isConnected) {
+    var area = cardHover.rect;
+    if (point.x >= area.left && point.x <= area.right && point.y >= area.top && point.y <= area.bottom) {
+      cardHover.point = point;
+      cardHover.last = Date.now();
+      if (cardHover.entered) moveThroughPlayer(cardHover.image,box,point);
+      return true;
+    }
+  }
+  var img = box.querySelector('.mbcontent img,.mbimg img,img.mbimg,.thumb img,a img,img');
+  if (!img) return false;
+  var r = img.getBoundingClientRect();
+  if (r.width < 64 || r.height < 36 || point.x < r.left || point.x > r.right || point.y < r.top || point.y > r.bottom) return false;
+  moveThroughPlayer(null,null,point);
+  var state = cardHover = {box:box,image:img,rect:r,point:point,last:Date.now()};
+  function tick() {
+    if (cardHover !== state) return;
+    var p = state.point;
+    if (!img.isConnected || !box.contains(document.elementFromPoint(p.x,p.y))) {
+      moveThroughPlayer(null,null,p);
+      return;
+    }
+    if (!state.entered) {
+      mirrorSeekStyles();
+      for (var n = img; n; n = n.parentElement) {
+        n.classList.add('tp-card-over');
+        if (n === box) break;
+      }
+      state.entered = true;
+      state.start = Date.now();
+      moveThroughPlayer(img,box,p);
+    } else if (Date.now()-state.last > 240) {
+      // Some sites scrub an image strip based on the horizontal position.
+      var fraction = 0.06 + 0.88*((Date.now()-state.start)%3400)/3400;
+      sendMotion(img,'move',{x:r.left+fraction*r.width,y:p.y},null);
+    }
+    state.timer = setTimeout(tick,180);
+  }
+  state.timer = setTimeout(tick,180);
+  return true;
+}
 function moveThroughPlayer(target, root, point) {
+  if (cardHover && target !== cardHover.image) endCard();
   var path = [];
   for (var el = target; el; el = el.parentElement) {
     path.push(el);
@@ -287,7 +355,7 @@ function playerHover(target, center) {
     var actual = document.elementFromPoint(center.x, center.y);
     if (actual && root.contains(actual)) target = actual;
   }
-  moveThroughPlayer(root ? target : null, root, center);
+  if (root || !hoverCard(target,center)) moveThroughPlayer(root ? target : null, root, center);
   var panel = target && target.closest('.vjs-volume-panel');
   if (panel !== volumePanel) {
     releaseVolume();

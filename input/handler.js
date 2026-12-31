@@ -613,7 +613,7 @@ export function executeColorAction(action) {
       // Toggle pointer/mouse mode
       var pointerEnabled = togglePointer();
       if (window.TizenPortal) {
-        window.TizenPortal.showToast('Mouse mode: ' + (pointerEnabled ? 'ON' : 'OFF'));
+        window.TizenPortal.showToast(pointerEnabled ? 'Cursor activado' : 'Cursor oculto  |  Verde para volver al cursor', 3500);
       }
       break;
 
