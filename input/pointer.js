@@ -196,9 +196,44 @@ function releaseVolume() {
 
 // Synthetic mousemove alone neither enters a seek bar nor activates CSS :hover.
 var hoverPath = [];
+var inspectedSheets = new WeakSet();
+var lastMotion = null;
+
+// Keep relative sprite URLs and media conditions in the original stylesheet.
+// Only mirror player preview selectors, once per accessible sheet.
+function mirrorSeekStyles() {
+  function visit(group) {
+    var rules = group.cssRules;
+    for (var i = rules.length - 1; i >= 0; i--) {
+      var rule = rules[i];
+      if (!rule.selectorText) {
+        if (rule.cssRules && rule.insertRule) visit(rule);
+        continue;
+      }
+      var selector = rule.selectorText;
+      if (selector.indexOf(':hover') < 0 || !/vjs-(progress|mouse-display|thumbnail|preview)|seek-preview/i.test(selector)) continue;
+      try {
+        group.insertRule(selector.replace(/:hover\b/g, '.tp-seek-path') + '{' + rule.style.cssText + '}', i+1);
+      } catch (ignore) { /* read-only rule */ }
+    }
+  }
+  Array.prototype.forEach.call(document.styleSheets, function(sheet) {
+    if (inspectedSheets.has(sheet)) return;
+    inspectedSheets.add(sheet);
+    try { visit(sheet); } catch (ignore) { /* cross-origin sheet */ }
+  });
+}
+
 function sendMotion(el, type, point, related) {
   var options = {view:window, clientX:point.x, clientY:point.y, relatedTarget:related,
     bubbles:type !== 'enter' && type !== 'leave', cancelable:true};
+  options.screenX = window.screenX + point.x;
+  options.screenY = window.screenY + point.y;
+  if (type === 'move') {
+    options.movementX = lastMotion ? point.x - lastMotion.x : 0;
+    options.movementY = lastMotion ? point.y - lastMotion.y : 0;
+    lastMotion = point;
+  }
   if (window.PointerEvent) {
     options.pointerId = 1;
     options.pointerType = 'mouse';
@@ -216,7 +251,14 @@ function moveThroughPlayer(target, root, point) {
   }
   var old = hoverPath;
   hoverPath = path;
+  if (!target) lastMotion = null;
   if (old[0] !== target) {
+    var seeking = target && target.closest('.vjs-progress-control,.vjs-progress-holder');
+    if (seeking) mirrorSeekStyles();
+    old.forEach(function(node) {
+      if (!seeking || path.indexOf(node) < 0) node.classList.remove('tp-seek-path');
+    });
+    if (seeking) path.forEach(function(node) { node.classList.add('tp-seek-path'); });
     if (old.length) sendMotion(old[0], 'out', point, target);
     old.forEach(function(node) {
       if (path.indexOf(node) < 0) {
