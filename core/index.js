@@ -501,6 +501,11 @@ function applyGlobalFeaturesForCard(card, bundle) {
   
   // Set focusOutlineMode after bundle features (already resolved with priority)
   overrides.focusOutlineMode = focusMode;
+  // Match the PC lab's native site typography unless this card opts in.
+  if (/(^|[.])eporner[.]com$/i.test(location.hostname)) {
+    if (!card || card.textScale == null) overrides.textScale = 'off';
+    if (!card || card.cssReset == null) overrides.cssReset = false;
+  }
 
   log('[Config] Final merged config to apply: ' + JSON.stringify(overrides));
   log('[Config] ================================================');

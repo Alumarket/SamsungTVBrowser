@@ -187,6 +187,24 @@ div:before{content:"";position:absolute;inset:-.6em 0}
       });
     } catch (ignore) {}
     var root = original.closest('.video-js');
+    // Keep Video.js available for quality discovery without rendering its
+    // paused video underneath Aurora. Preserve the site's own settings.
+    var background = null;
+    function restoreBackground() {
+      if (!background) return;
+      var item = background.node;
+      if (background.preload == null) item.removeAttribute('preload');
+      else item.setAttribute('preload',background.preload);
+      if (background.visibility) item.style.setProperty('visibility',background.visibility,background.priority);
+      else item.style.removeProperty('visibility');
+      background = null;
+    }
+    function parkBackground() {
+      if (!background) background = {node:original,preload:original.getAttribute('preload'),
+        visibility:original.style.getPropertyValue('visibility'),priority:original.style.getPropertyPriority('visibility')};
+      original.style.setProperty('visibility','hidden','important');
+      original.preload = 'metadata';
+    }
     var cancelLookup = null;
     var page = location.href;
     var menuRequested = false;
@@ -249,7 +267,9 @@ div:before{content:"";position:absolute;inset:-.6em 0}
         if (!candidate || !candidate.isConnected) { last = 'no-video'; return; }
         if (candidate !== original && !root.contains(original)) {
           original.removeEventListener('play',blockOriginal);
+          restoreBackground();
           original = candidate;
+          parkBackground();
           preload = original.getAttribute('preload');
           original.addEventListener('play',blockOriginal);
           log('[Aurora] video replaced');
@@ -428,6 +448,7 @@ div:before{content:"";position:absolute;inset:-.6em 0}
       v.removeAttribute('src');
       v.load();
       host.remove();
+      restoreBackground();
       if (reason === 'leave') return;
       if (pointer) enablePointer();
       if (original.isConnected && (original.currentSrc === url || sameMovie)) {
@@ -447,17 +468,32 @@ div:before{content:"";position:absolute;inset:-.6em 0}
         if (!closed && err.name !== 'AbortError') close('play failed');
       });
     }
-    var frameTimer;
+    var frameTimer, waits = 0;
     function samplePlayback() {
       clearTimeout(frameTimer);
       if (!v.getVideoPlaybackQuality) return;
       var before = v.getVideoPlaybackQuality();
       var height = v.videoHeight;
-      frameTimer = setTimeout(function(){
+      var startTime = v.currentTime;
+      var count = 0;
+      waits = 0;
+      function report() {
         if (closed || !ready || v.paused || v.videoHeight !== height) return;
         var after = v.getVideoPlaybackQuality();
-        log('[Aurora] '+height+'p 10s frames='+(after.totalVideoFrames-before.totalVideoFrames)+' dropped='+(after.droppedVideoFrames-before.droppedVideoFrames));
-      },10000);
+        var ahead = 0;
+        for (var i=0;i<v.buffered.length;i++) {
+          if (v.buffered.start(i)<=v.currentTime && v.buffered.end(i)>=v.currentTime)
+            ahead = v.buffered.end(i)-v.currentTime;
+        }
+        log('[Aurora] '+height+'p +'+(++count*10)+'s frames='+(after.totalVideoFrames-before.totalVideoFrames)+
+          ' dropped='+(after.droppedVideoFrames-before.droppedVideoFrames)+' waits='+waits+
+          ' buffer='+ahead.toFixed(1)+'s advance='+(v.currentTime-startTime).toFixed(1)+'s');
+        waits = 0;
+        before = after;
+        startTime = v.currentTime;
+        if (count < 3) frameTimer = setTimeout(report,10000);
+      }
+      frameTimer = setTimeout(report,10000);
     }
     function open() {
       if (closed) return;
@@ -478,6 +514,7 @@ div:before{content:"";position:absolute;inset:-.6em 0}
         ready = true;
         show();
       };
+      v.onwaiting = function(){ if (ready) waits++; };
       v.ontimeupdate = progress;
       v.onpause = function(){ if (!closed) show(); };
       v.onseeked = function(){ log('[Aurora] seeked t=' + v.currentTime.toFixed(1)); };
@@ -566,6 +603,7 @@ div:before{content:"";position:absolute;inset:-.6em 0}
       show();
     };
     if (pointer) disablePointer();
+    parkBackground();
     original.pause();
     original.addEventListener('play',blockOriginal);
     window.addEventListener('pagehide', leave);
