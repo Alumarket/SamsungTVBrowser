@@ -10,15 +10,27 @@ export function playerBusy() {
 }
 
 export function monitorPlayback(log) {
-  var events = ['playing','waiting','stalled','error','pause','ended'];
+  var events = ['seeking','seeked','playing','waiting','stalled','error','pause','ended'];
   function report(e) {
     var v = e.target;
     if (!v || v.tagName !== 'VIDEO' || v.clientWidth < window.innerWidth * 0.35) return;
     var quality = v.getVideoPlaybackQuality && v.getVideoPlaybackQuality();
     log('[TV video] ' + e.type + ' t=' + v.currentTime.toFixed(1) +
-      ' ready=' + v.readyState + ' network=' + v.networkState +
+      ' size=' + v.videoWidth + 'x' + v.videoHeight + ' ready=' + v.readyState + ' network=' + v.networkState +
       ' error=' + (v.error ? v.error.code : 0) +
       (quality ? ' frames=' + quality.totalVideoFrames + ' dropped=' + quality.droppedVideoFrames : ''));
   }
+  // Bounded diagnostics. Do not repaint the player or poll between seeks.
+  var samples = [];
+  document.addEventListener('seeking', function(e) {
+    var video = e.target;
+    if (video.tagName !== 'VIDEO' || video.clientWidth < window.innerWidth * 0.35) return;
+    samples.forEach(function(id) { clearTimeout(id); });
+    samples = [1,6,12].map(function(seconds) {
+      return setTimeout(function() {
+        if (video.isConnected) report({target:video, type:'seek+' + seconds});
+      }, seconds*1000);
+    });
+  }, true);
   events.forEach(function(name) { document.addEventListener(name, report, true); });
 }

@@ -100,11 +100,12 @@ function syncPlayer() {
   if (root) {
     temporaryPointer = temporaryPointer || !isActive;
     isActive = true;
-    pointerElement.classList.add('visible');
+    wakePointer();
     posX = window.innerWidth / 2;
     posY = window.innerHeight / 2;
   } else if (temporaryPointer) {
     isActive = false;
+    clearTimeout(idleTimer);
     pointerElement.classList.remove('visible');
     temporaryPointer = false;
   }
@@ -298,6 +299,20 @@ function playerHover(target, center) {
   return !!root;
 }
 
+var idleTimer;
+function wakePointer() {
+  clearTimeout(idleTimer);
+  pointerElement.classList.add('visible');
+  idleTimer = setTimeout(function() {
+    if (!isActive) return;
+    pointerElement.classList.remove('visible');
+    moveThroughPlayer(null, null, visibleCenter());
+    releaseVolume();
+    clearHoverHighlight();
+    lastMotion = null;
+  }, 4000);
+}
+
 function updatePointerPosition() {
   if (!pointerElement) {
     console.error('TizenPortal [Pointer]: updatePointerPosition called but pointerElement is null');
@@ -309,7 +324,7 @@ function updatePointerPosition() {
   
   // Update hover highlight
   var center = visibleCenter();
-  if (volumeVideo) return;
+  if (volumeVideo || !pointerElement.classList.contains('visible')) return;
   var overPlayer = playerHover(document.elementFromPoint(center.x, center.y), center);
   if (playerRoot) {
     if (overPlayer) return;
@@ -332,7 +347,7 @@ export function enablePointer() {
   configWrite('pointerMode', true);
   
   if (pointerElement) {
-    pointerElement.classList.add('visible');
+    wakePointer();
   }
   
   // Center pointer on screen
@@ -357,6 +372,7 @@ export function disablePointer() {
   configWrite('pointerMode', false);
   
   if (pointerElement) {
+    clearTimeout(idleTimer);
     pointerElement.classList.remove('visible');
   }
   
@@ -423,6 +439,14 @@ export function handlePointerKeyDown(event) {
   var keyCode = event.keyCode;
   
   if (keyCode === KEYS.ENTER && event.repeat) return true;
+  if ([KEYS.ENTER,KEYS.UP,KEYS.DOWN,KEYS.LEFT,KEYS.RIGHT].indexOf(keyCode) !== -1) {
+    var hidden = !pointerElement.classList.contains('visible');
+    wakePointer();
+    if (hidden && keyCode === KEYS.ENTER) {
+      updatePointerPosition();
+      return true;
+    }
+  }
   if (volumeKey(keyCode)) return true;
   // Track key hold start time for acceleration
   if (!event.repeat && !keyHoldStart[keyCode]) {
@@ -483,7 +507,7 @@ export function handlePointerKeyDown(event) {
       
     case KEYS.ENTER:
       // Click at pointer position
-      clickAtPointer();
+      if (clickAtPointer()) return true;
       handled = true;
       break;
   }
@@ -568,6 +592,24 @@ function clickAtPointer() {
     if (bar) {
       var bounds = bar.getBoundingClientRect();
       if (bounds.width && center.x >= bounds.left && center.x <= bounds.right) {
+        // A remote OK is a single seek, not a drag. Leave live/DVR to the player.
+        var owner = bar.closest('.video-js');
+        var media = owner && owner.querySelector('video');
+        if (media && isFinite(media.duration) && media.duration > 0 &&
+            !owner.classList.contains('vjs-live') && !owner.classList.contains('vjs-liveui') &&
+            !owner.classList.contains('vjs-ad-playing')) {
+          var fraction = (center.x - bounds.left) / bounds.width;
+          var seconds = Math.min(fraction * media.duration, Math.max(0, media.duration - 0.1));
+          try {
+            media.currentTime = seconds;
+          } catch (err) {
+            simulateClick(bar, center.x, bounds.top + bounds.height/2);
+            return true;
+          }
+          moveThroughPlayer(null, null, center);
+          clearHoverHighlight();
+          return true;
+        }
         simulateClick(bar, center.x, bounds.top + bounds.height/2);
         return;
       }
