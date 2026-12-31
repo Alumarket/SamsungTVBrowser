@@ -606,6 +606,7 @@ function clickAtPointer() {
             simulateClick(bar, center.x, bounds.top + bounds.height/2);
             return true;
           }
+          media.dispatchEvent(new Event('tp-seek-trial'));
           moveThroughPlayer(null, null, center);
           clearHoverHighlight();
           return true;
