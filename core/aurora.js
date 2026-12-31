@@ -18,11 +18,93 @@ export function initAurora(log, toast) {
     var panel = shadow.querySelector('section');
     var status = shadow.querySelector('span');
     var bar = shadow.querySelector('i');
+    var hint = shadow.querySelector('small');
+    var rail = bar.parentNode;
+    rail.style.position = 'relative';
+    rail.style.cursor = 'pointer';
+    rail.style.height = '14px';
+    var marker = document.createElement('output');
+    marker.style.cssText = 'position:absolute;bottom:20px;background:#082838;color:#9fffea;border:1px solid #6edbc7;border-radius:12px;padding:8px;text-align:center;font:22px Arial;transform:translateX(-50%);pointer-events:none';
+    var thumb = document.createElement('figure');
+    thumb.style.cssText = 'margin:0 auto 5px;background-repeat:no-repeat';
+    var label = document.createElement('strong');
+    marker.appendChild(thumb);
+    marker.appendChild(label);
+    marker.hidden = true;
+    rail.appendChild(marker);
+    var target = null, repeats = 0, quality = -1;
+    var sources = [{src:url,label:'Original'}];
+    function addSource(src,name) {
+      try {
+        var u = new URL(src,document.baseURI);
+        if (!/^https?:$/.test(u.protocol) || !/[.]mp4$/i.test(u.pathname) ||
+            sources.some(function(x){return x.src === u.href;})) return;
+        var match = String(name || '').match(/[0-9]{3,4}/) || u.pathname.match(/([0-9]{3,4})p/i);
+        if (match) sources.push({src:u.href,label:parseInt(match[0],10)+'p'});
+      } catch (ignore) {}
+    }
+    original.querySelectorAll('source').forEach(function(el){
+      addSource(el.src,el.getAttribute('label') || el.getAttribute('res') || el.getAttribute('size'));
+    });
+    try {
+      var player = original.closest('.video-js').player;
+      if (player && player.currentSources) player.currentSources().forEach(function(x){
+        addSource(x.src,x.label || x.res || x.height);
+      });
+    } catch (ignore) {}
+    var selected = 0;
+    log('[Aurora] sources=' + sources.length);
+    function preview(t) {
+      marker.hidden = t == null;
+      if (t == null) return;
+      label.textContent = clock(t);
+      marker.style.left = Math.min(92,Math.max(8,100*t/v.duration))+'%';
+      thumb.hidden = true;
+      var tracks = original.textTracks;
+      for (var i=0; i<tracks.length; i++) {
+        var track = tracks[i];
+        if (track.kind !== 'metadata' || !track.cues) continue;
+        for (var j=0; j<track.cues.length; j++) {
+          var cue = track.cues[j];
+          if (t < cue.startTime || t >= cue.endTime) continue;
+          var parts = String(cue.text).trim().match(/^([^#]+[.](?:jpg|jpeg|png|webp)(?:[?][^#]*)?)#xywh=([0-9]+),([0-9]+),([0-9]+),([0-9]+)$/i);
+          if (!parts) continue;
+          var node = original.querySelectorAll('track')[i];
+          try {
+            var image = new URL(parts[1],node && node.src || document.baseURI);
+            if (!/^https?:$/.test(image.protocol)) continue;
+            thumb.style.width = Math.min(240,+parts[4])+'px';
+            thumb.style.height = Math.min(135,+parts[5])+'px';
+            thumb.style.backgroundImage = 'url('+JSON.stringify(image.href)+')';
+            thumb.style.backgroundPosition = '-'+parts[2]+'px -'+parts[3]+'px';
+            thumb.hidden = false;
+            return;
+          } catch (ignore) {}
+        }
+      }
+    }
+    function point(e) {
+      var r = rail.getBoundingClientRect();
+      return Math.max(0,Math.min(v.duration-0.2,(e.clientX-r.left)*v.duration/r.width));
+    }
+    rail.onmousemove = function(e){ if (ready) preview(point(e)); };
+    rail.onmouseleave = function(){ preview(target); };
+    rail.onclick = function(e){
+      if (!ready) return;
+      target = null; quality = -1; preview(null);
+      v.currentTime = point(e);
+      show();
+    };
+    host.onmousemove = function(){ show(); };
     var hide, timeout, closed = false, ready = false;
     function clock(n) { return Math.floor(n/60) + ':' + ('0'+Math.floor(n%60)).slice(-2); }
     function paint() {
       if (panel.hidden) return;
-      status.textContent = ready ? (v.paused ? 'Pausa   ' : '') + clock(v.currentTime) + ' / ' + clock(v.duration) + '   ·   Vol ' + (v.muted ? 0 : Math.round(v.volume*100)) + '%' : 'Abriendo MP4…';
+      hint.textContent = quality >= 0 ? 'Calidad   <   '+sources[quality].label+'   >     OK  Elegir      Atr\u00e1s  Cancelar' :
+        target != null ? 'Izq / Der   1 s     Mantener   Avance r\u00e1pido     OK   Reproducir aqu\u00ed     Atr\u00e1s   Cancelar' :
+        v.paused && ready ? 'OK   Reproducir     Izq / Der   Buscar por segundo     Arriba   Calidad     Atr\u00e1s   Salir' :
+        'OK   Pausa y opciones     Izq / Der   30 s     Arriba / Abajo   Volumen     Atr\u00e1s   Salir';
+      status.textContent = ready ? (v.paused ? 'Pausa   ' : '') + clock(v.currentTime) + ' / ' + clock(v.duration) + '   ' + v.videoHeight + 'p' + '   ·   Vol ' + (v.muted ? 0 : Math.round(v.volume*100)) + '%' : 'Abriendo MP4…';
       bar.style.width = (v.duration ? 100*v.currentTime/v.duration : 0) + '%';
     }
     function show() {
@@ -40,7 +122,7 @@ export function initAurora(log, toast) {
       clearTimeout(timeout);
       window.removeEventListener('pagehide', leave);
       original.removeEventListener('play', blockOriginal);
-      var time = v.currentTime;
+      var time = ready ? v.currentTime : start;
       v.pause();
       v.removeAttribute('src');
       v.load();
@@ -48,7 +130,7 @@ export function initAurora(log, toast) {
       if (reason === 'leave') return;
       if (pointer) enablePointer();
       if (original.isConnected && original.currentSrc === url) {
-        if (ready && reason === 'back') {
+        if (reason === 'back' || selected !== 0 || start !== original.currentTime) {
           try { original.currentTime = time; } catch (ignore) {}
         }
         var p = !wasPaused && original.play();
@@ -89,9 +171,44 @@ export function initAurora(log, toast) {
       v.onerror = function(){ close('media error ' + (v.error ? v.error.code : 0)); };
       v.src = url;
     }
-    active = function(k) {
+    active = function(k,repeat) {
+      if (ready && (target != null || quality >= 0) && [27,10009,8].includes(k)) {
+        target = null; quality = -1; preview(null); show(); return;
+      }
       if ([27,10009,413,8].includes(k)) return close('back');
       if (!ready) return;
+      if (v.paused && k === 38 && target == null && quality < 0) {
+        if (sources.length === 1) { hint.textContent = 'Solo '+v.videoHeight+'p disponible. Elige otra calidad en el sitio antes de abrir Aurora.'; return; }
+        quality = selected;
+        show(); return;
+      }
+      if (quality >= 0) {
+        if (k === 37 || k === 39) quality = (quality + sources.length + (k===37 ? -1 : 1)) % sources.length;
+        if ([13,10252,32,415].includes(k)) {
+          if (quality !== selected) {
+            selected = quality;
+            start = v.currentTime;
+            ready = false;
+            timeout = setTimeout(function(){close('timeout');},15000);
+            v.src = sources[selected].src;
+          }
+          quality = -1;
+        }
+        show(); return;
+      }
+      if (v.paused && (k === 37 || k === 39)) {
+        repeats = repeat ? repeats+1 : 0;
+        var step = repeats > 14 ? 30 : repeats > 4 ? 5 : 1;
+        var base = target == null ? Math.floor(v.currentTime) : target;
+        target = Math.max(0,Math.min(Math.ceil(v.duration)-1,base+(k===37 ? -step : step)));
+        preview(target); show(); return;
+      }
+      if (target != null) {
+        if (![13,10252,32,415].includes(k)) return;
+        v.currentTime = target;
+        target = null;
+        preview(null);
+      }
       if ([13,10252,32].includes(k)) { if (v.paused) play(); else v.pause(); }
       if (k === 415) play();
       if (k === 19) v.pause();
@@ -204,7 +321,7 @@ export function initAurora(log, toast) {
     if (![8,13,19,27,32,37,38,39,40,49,80,412,413,415,417,10009,10252,403,404,405,406].includes(k)) return;
     held[k] = true;
     e.preventDefault(); e.stopImmediatePropagation();
-    if (!e.repeat || (k >= 37 && k <= 40)) active(k);
+    if (!e.repeat || (k >= 37 && k <= 40)) active(k,e.repeat);
   }
   window.addEventListener('keydown',key,true);
   window.addEventListener('keyup',key,true);
