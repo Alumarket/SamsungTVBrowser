@@ -17,7 +17,7 @@ export function initAurora(log, toast) {
     }
     group.urls[v.videoHeight] = v.currentSrc;
   }
-
+  document.addEventListener('playing',function(e){remember(e.target);},true);
   function launch(original) {
     log('[Aurora] opening');
     var wasPaused = original.paused;
@@ -368,7 +368,6 @@ export function initAurora(log, toast) {
   }
   function attach(v) {
     if (!v || v.tagName !== 'VIDEO') return;
-    remember(v);
     var root = v.closest('.video-js');
     if (!root || root === v || root.querySelector('.tp-aurora-launch')) return;
     var btn = document.createElement('button');
@@ -385,7 +384,7 @@ export function initAurora(log, toast) {
     log('[Aurora] button ready');
   }
   document.addEventListener('playing',function(e){ attach(e.target); },true);
-  document.querySelectorAll('.video-js video').forEach(function(v){ if (!v.paused) attach(v); });
+  document.querySelectorAll('.video-js video').forEach(attach);
   var press = null;
   function clearPress() {
     if (press) clearTimeout(press.timer);

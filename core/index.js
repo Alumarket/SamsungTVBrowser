@@ -599,6 +599,11 @@ function startTextInputProtection() {
     console.log('TizenPortal [TextInput]: Protection enabled, wrapped', count);
   }
 
+  // Retry a few times to catch late-rendered inputs
+  setTimeout(function() { wrapTextInputs(TEXT_INPUT_SELECTOR); }, 500);
+  setTimeout(function() { wrapTextInputs(TEXT_INPUT_SELECTOR); }, 1500);
+  setTimeout(function() { wrapTextInputs(TEXT_INPUT_SELECTOR); }, 3000);
+
   if (textInputObserver) {
     textInputObserver.disconnect();
     textInputObserver = null;
@@ -609,22 +614,9 @@ function startTextInputProtection() {
   }
 
   if (typeof MutationObserver !== 'undefined') {
-    var observer = new MutationObserver(function(records) {
-      if (textInputInterval || observer !== textInputObserver) return;
-      for (var i = 0; i < records.length; i++) {
-        var added = records[i].addedNodes;
-        for (var j = 0; j < added.length; j++) {
-          var node = added[j];
-          if (node.nodeType !== 1 || !(node.matches(TEXT_INPUT_SELECTOR) || node.querySelector(TEXT_INPUT_SELECTOR))) continue;
-          textInputInterval = setTimeout(function() {
-            textInputInterval = null;
-            if (observer === textInputObserver) wrapTextInputs(TEXT_INPUT_SELECTOR);
-          }, 200);
-          return;
-        }
-      }
+    textInputObserver = new MutationObserver(function() {
+      wrapTextInputs(TEXT_INPUT_SELECTOR);
     });
-    textInputObserver = observer;
     var target = document.body || document.documentElement;
     if (target) {
       textInputObserver.observe(target, { childList: true, subtree: true });
@@ -775,11 +767,7 @@ async function init() {
     log('Diagnostics panel initialized');
 
     // Step 5: Initialize pointer/mouse mode
-    if (!state.isPortalPage) {
-      // Register before the pointer handler, but only load player controls
-      // when a Video.js element exists.
-      initAurora(log, showToast);
-    }
+    if (!state.isPortalPage) initAurora(log, showToast);
     initPointer();
     log('Pointer mode initialized');
 
@@ -3010,8 +2998,6 @@ Object.defineProperty(TizenPortalAPI, '_featureLoader', {
 });
 
 // Expose on window
-if (!window.TizenPortal || !window.TizenPortal.__tvBrowserStarted) {
-TizenPortalAPI.__tvBrowserStarted = true;
 window.TizenPortal = TizenPortalAPI;
 
 // Auto-initialize when DOM is ready
@@ -3019,8 +3005,6 @@ if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', init);
 } else {
   init();
-}
-
 }
 
 // Export for module use
