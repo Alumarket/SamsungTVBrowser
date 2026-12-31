@@ -91,19 +91,13 @@ div:before{content:"";position:absolute;inset:-.6em 0}
     var skips = shadow.querySelectorAll('nav button:not(.main)');
     // -1: playback shortcuts, 0: timeline, 1..5: individual controls.
     var controls = [rail, skips[0], main, skips[1], resolution, shadow.querySelector('footer button:last-child')];
-    var focusIndex = -1, lastButton = 2, downTimer = null, downHeld = false;
+    var focusIndex = -1, lastButton = 2;
     function focusControl(next) {
       if (focusIndex >= 0) controls[focusIndex].classList.remove('remote');
       focusIndex = next;
       if (next > 0) lastButton = next;
       if (next >= 0) controls[next].classList.add('remote');
     }
-    function resetDown() {
-      clearTimeout(downTimer);
-      downTimer = null;
-      downHeld = false;
-    }
-    window.addEventListener('blur',resetDown);
     function hidePanel() {
       focusControl(-1);
       panel.hidden = true;
@@ -404,7 +398,7 @@ div:before{content:"";position:absolute;inset:-.6em 0}
         focusIndex === 0 ? 'Izq / Der   Buscar     Abajo   Botones     Arriba   Volver al video' :
         focusIndex > 0 ? 'Izq / Der   Elegir control     OK   Usar     Arriba   Barra de progreso     Atr\u00e1s   Volver al video' :
         v.paused && ready ? 'OK   Reproducir     Izq / Der   Buscar por segundo     Arriba   Calidad     Atr\u00e1s   Salir' :
-        'OK   Pausa     Mantener \u25bc   Controles     Izq / Der   30 s     Arriba / Abajo   Volumen     Atr\u00e1s   Salir';
+        'OK   Pausa     \u25bc   Controles     Izq / Der   30 s     CH +/-   Volumen     Atr\u00e1s   Salir';
 
     }
     function show() {
@@ -417,8 +411,7 @@ div:before{content:"";position:absolute;inset:-.6em 0}
     function close(reason) {
       if (closed) return;
       closed = true;
-      resetDown();
-      window.removeEventListener('blur',resetDown);
+
       clearTimeout(hoverTimer);
       clearTimeout(frameTimer);
       if (cancelLookup) cancelLookup();
@@ -491,25 +484,15 @@ div:before{content:"";position:absolute;inset:-.6em 0}
       v.onerror = function(){ close('media error ' + (v.error ? v.error.code : 0)); };
       v.src = url;
     }
-    active = function(k,repeat,direct,release) {
-      if (release) {
-        var tap = downTimer !== null;
-        resetDown();
-        if (!tap || !ready || quality >= 0 || target != null || cancelLookup) return;
-        direct = true;
-      }
-      if (k === 40 && downHeld) return;
-      if (k !== 40 && downTimer !== null) resetDown();
-      if (ready && k === 40 && !direct && focusIndex < 0 && quality < 0 && target == null && !cancelLookup) {
-        if (repeat || downTimer !== null) return;
-        downTimer = setTimeout(function(){
-          downTimer = null;
-          downHeld = true;
-          if (!closed && ready && quality < 0 && target == null && !cancelLookup) {
-            focusControl(2);
-            show();
-          }
-        },450);
+    active = function(k,repeat,direct) {
+      // CH rocker controls media volume only. Never capture the TV volume rocker.
+      if (k === 427 || k === 428 || k === 33 || k === 34) {
+        if (!ready) return;
+        var up = k === 427 || k === 33;
+        var level = v.muted ? 0 : Math.round(v.volume*100);
+        v.volume = Math.min(100,Math.max(0,level+(up ? 5 : -5)))/100;
+        v.muted = false;
+        show();
         return;
       }
       if (cancelLookup && k !== 413) {
@@ -579,10 +562,7 @@ div:before{content:"";position:absolute;inset:-.6em 0}
         var delta = k === 37 || k === 412 ? -30 : 30;
         v.currentTime = Math.max(0,Math.min(v.duration-0.2,v.currentTime+delta));
       }
-      if (k === 38 || k === 40) {
-        v.muted = false;
-        v.volume = Math.max(0,Math.min(1,v.volume+(k===38 ? 0.1 : -0.1)));
-      }
+      if (k === 40 && !repeat && !direct) focusControl(2);
       show();
     };
     if (pointer) disablePointer();
@@ -632,7 +612,7 @@ div:before{content:"";position:absolute;inset:-.6em 0}
     if (e.type === 'keyup') {
       if (!held[k]) return;
       delete held[k];
-      if (k === 40 && active) active(k,false,false,true);
+
       if (k === 10252 && press) {
         var video = press.video;
         clearPress();
@@ -682,10 +662,10 @@ div:before{content:"";position:absolute;inset:-.6em 0}
       start(original);
       return;
     }
-    if (![8,13,19,27,32,37,38,39,40,49,80,412,413,415,417,10009,10252,403,404,405,406].includes(k)) return;
+    if (![8,13,19,27,32,37,38,39,40,49,80,412,413,415,417,10009,10252,403,404,405,406,427,428,33,34].includes(k)) return;
     held[k] = true;
     e.preventDefault(); e.stopImmediatePropagation();
-    if (!e.repeat || (k >= 37 && k <= 40)) active(k,e.repeat);
+    if (!e.repeat || (k >= 37 && k <= 40) || [427,428,33,34].includes(k)) active(k,e.repeat);
   }
   window.addEventListener('keydown',key,true);
   window.addEventListener('keyup',key,true);
