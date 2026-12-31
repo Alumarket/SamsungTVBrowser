@@ -86,6 +86,78 @@ export function initAurora(log, toast) {
         if (x && x.src) addSource(x.src,x.label || x.res || x.height);
       });
     } catch (ignore) {}
+    var root = original.closest('.video-js');
+    var cancelLookup = null;
+    var page = location.href;
+    var menuRequested = false;
+    function scanMenu() {
+      var control = root.querySelector('.vjs-control-bar') || root;
+      var nodes = control.querySelectorAll('.vjs-menu-item,[role="menuitemradio"],[role="menuitem"],button,li,[data-res],[data-quality],[class*="quality"] [role="option"],[class*="resolution"] [role="option"]');
+      var found = [];
+      nodes.forEach(function(node) {
+        if (node.closest('a,form,.vjs-subs-caps-button,.vjs-audio-button,.vjs-playback-rate,.vjs-ad-playing') ||
+            node.querySelector('.vjs-menu-item,li,button') || node.disabled) return;
+        var text = (node.getAttribute('data-res') || node.getAttribute('data-quality') ||
+          node.getAttribute('aria-label') || node.textContent || '').trim();
+        var match = text.match(/(?:^|[^0-9])(2160|1440|1080|720|540|480|360|240|180|144)p/i);
+        if (!match && node.closest('[class*="quality"],[class*="resolution"],[data-res],[data-quality]'))
+          match = text.match(/^(2160|1440|1080|720|540|480|360|240|180|144)(?![0-9])/);
+        var height = match ? match[1] : /^4K/i.test(text) ? '2160' : null;
+        if (!height) return;
+        var name = height+'p';
+        if (found.indexOf(name) !== -1) return;
+        found.push(name);
+        var entry = sources.find(function(x){return x.label === name;});
+        if (!entry) { entry = {label:name}; sources.push(entry); }
+        entry.node = node;
+      });
+      log('[Aurora] menu=' + (found.join(',') || 'none') + ' items=' + nodes.length + ' sources=' + sources.length);
+    }
+    function change(index) {
+      var entry = sources[index];
+      function load() {
+        selected = index;
+        start = v.currentTime;
+        ready = false;
+        timeout = setTimeout(function(){close('timeout');},15000);
+        v.src = entry.src;
+        show();
+      }
+      if (entry.src) return load();
+      var timer;
+      function finish() {
+        clearTimeout(timer);
+        original.removeEventListener('loadedmetadata', resolved);
+        original.removeEventListener('loadeddata', resolved);
+        cancelLookup = null;
+      }
+      function fail() {
+        finish();
+        show();
+        hint.textContent = 'No se pudo cargar '+entry.label+'. Se conserva la calidad anterior.';
+        log('[Aurora] unavailable '+entry.label);
+      }
+      function resolved() {
+        if (closed || !cancelLookup || !original.videoHeight) return;
+        if (location.href !== page || original.mediaKeys || original.videoHeight !== parseInt(entry.label,10) ||
+            !isFinite(original.duration) || Math.abs(original.duration-v.duration)>1 ||
+            !/^https?:\/\/[^?#]+[.]mp4(?:[?#]|$)/i.test(original.currentSrc)) return fail();
+        finish();
+        url = entry.src = original.currentSrc;
+        remember(original);
+        log('[Aurora] resolved '+entry.label);
+        load();
+      }
+      if (!entry.node || !root.contains(entry.node) || page !== location.href) return fail();
+      menuRequested = true;
+      cancelLookup = finish;
+      original.addEventListener('loadedmetadata',resolved);
+      original.addEventListener('loadeddata',resolved);
+      timer = setTimeout(fail,9000);
+      show();
+      try { entry.node.click(); } catch (ignore) { fail(); }
+    }
+    scanMenu();
     var selected = 0;
     log('[Aurora] sources=' + sources.length);
     function preview(t) {
@@ -131,7 +203,7 @@ export function initAurora(log, toast) {
     rail.onmousemove = function(e){ if (ready) preview(point(e)); };
     rail.onmouseleave = function(){ preview(target); };
     rail.onclick = function(e){
-      if (!ready) return;
+      if (!ready || cancelLookup) return;
       anchor = null; target = null; quality = -1; preview(null);
       v.currentTime = point(e);
       show();
@@ -141,6 +213,7 @@ export function initAurora(log, toast) {
     function clock(n) { return Math.floor(n/60) + ':' + ('0'+Math.floor(n%60)).slice(-2); }
     function paint() {
       if (panel.hidden) return;
+      if (cancelLookup) { menu.textContent = "Consultando calidad en el sitio..."; return; }
       knob.style.left = (ready ? 100*(target == null ? v.currentTime : target)/v.duration : 0)+'%';
       menu.hidden = !ready || !v.paused;
       menu.textContent = quality >= 0 ? (sources.length === 1 ?
@@ -165,12 +238,15 @@ export function initAurora(log, toast) {
     function close(reason) {
       if (closed) return;
       closed = true;
+      if (cancelLookup) cancelLookup();
       active = null;
       clearTimeout(hide);
       clearTimeout(timeout);
       clearTimeout(previewTimer);
       window.removeEventListener('pagehide', leave);
       original.removeEventListener('play', blockOriginal);
+      var sameMovie = menuRequested && page === location.href && root.contains(original) &&
+        isFinite(original.duration) && Math.abs(original.duration-v.duration)<=1;
       var time = anchor != null ? anchor : ready ? v.currentTime : start;
       v.pause();
       v.removeAttribute('src');
@@ -178,7 +254,7 @@ export function initAurora(log, toast) {
       host.remove();
       if (reason === 'leave') return;
       if (pointer) enablePointer();
-      if (original.isConnected && original.currentSrc === url) {
+      if (original.isConnected && (original.currentSrc === url || sameMovie)) {
         if (reason === 'back' || selected !== 0 || start !== original.currentTime) {
           try { original.currentTime = time; } catch (ignore) {}
         }
@@ -221,6 +297,10 @@ export function initAurora(log, toast) {
       v.src = url;
     }
     active = function(k,repeat) {
+      if (cancelLookup && k !== 413) {
+        if ([27,10009,8].includes(k)) { cancelLookup(); show(); }
+        return;
+      }
       if (ready && (target != null || quality >= 0) && [27,10009,8].includes(k)) {
         if (anchor != null) v.currentTime = anchor;
         anchor = null; target = null; quality = -1; preview(null); show(); return;
@@ -228,20 +308,16 @@ export function initAurora(log, toast) {
       if ([27,10009,413,8].includes(k)) return close('back');
       if (!ready) return;
       if (v.paused && k === 38 && target == null && quality < 0) {
+        scanMenu();
         quality = selected;
         show(); return;
       }
       if (quality >= 0) {
         if (k === 37 || k === 39) quality = (quality + sources.length + (k===37 ? -1 : 1)) % sources.length;
         if ([13,10252,32,415].includes(k)) {
-          if (quality !== selected) {
-            selected = quality;
-            start = v.currentTime;
-            ready = false;
-            timeout = setTimeout(function(){close('timeout');},15000);
-            v.src = sources[selected].src;
-          }
+          var nextQuality = quality;
           quality = -1;
+          if (nextQuality !== selected) return change(nextQuality);
         }
         show(); return;
       }
