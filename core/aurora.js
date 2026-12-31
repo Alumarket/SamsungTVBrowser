@@ -55,10 +55,14 @@ aside button[aria-checked=true]:before{content:"\\2713"}
 aside button[data-tag]:after{content:attr(data-tag);margin-left:auto;font-size:.72em;padding:.18em .42em;border-radius:.4em;background:#819cc744;letter-spacing:.05em}
 
 output{box-shadow:var(--rim)}
+button.remote{background:#e2efff;color:#101724;outline:.16em solid #adc4e9;outline-offset:.17em}
+div.remote{outline:.16em solid #adc4e9;outline-offset:.37em}
+div.remote em{box-shadow:0 0 0 .35em #adc4e966}
+div:before{content:"";position:absolute;inset:-.6em 0}
 </style><video playsinline></video><section><div><i></i></div>
 <header><article><b>AURORA</b><span></span></article>
 <nav><button data-key="37" aria-label="Retroceder">&#8630; 30</button><button class="main" data-key="13" aria-label="Reproducir o pausar"></button><button data-key="39" aria-label="Adelantar">30 &#8631;</button></nav>
-<footer><button class="resolution" aria-label="Calidad" aria-haspopup="menu" aria-expanded="false" data-key="405">HD</button><button data-key="27" aria-label="Volver">&#8617;</button></footer></header><small></small></section>`;
+<footer><button class="resolution" aria-label="Calidad" aria-haspopup="menu" aria-expanded="false" >HD</button><button data-key="27" aria-label="Volver">&#8617;</button></footer></header><small></small></section>`;
     var v = shadow.querySelector('video');
     var panel = shadow.querySelector('section');
     var status = shadow.querySelector('span');
@@ -85,6 +89,25 @@ output{box-shadow:var(--rim)}
     var main = shadow.querySelector('.main');
     var resolution = shadow.querySelector('.resolution');
     var skips = shadow.querySelectorAll('nav button:not(.main)');
+    // -1: playback shortcuts, 0: timeline, 1..5: individual controls.
+    var controls = [rail, skips[0], main, skips[1], resolution, shadow.querySelector('footer button:last-child')];
+    var focusIndex = -1, lastButton = 2, downTimer = null, downHeld = false;
+    function focusControl(next) {
+      if (focusIndex >= 0) controls[focusIndex].classList.remove('remote');
+      focusIndex = next;
+      if (next > 0) lastButton = next;
+      if (next >= 0) controls[next].classList.add('remote');
+    }
+    function resetDown() {
+      clearTimeout(downTimer);
+      downTimer = null;
+      downHeld = false;
+    }
+    window.addEventListener('blur',resetDown);
+    function hidePanel() {
+      focusControl(-1);
+      panel.hidden = true;
+    }
     var order = [], hoverTimer, mouseMenu = false;
     function openQuality(mouse) {
       if (!ready || closed || cancelLookup || target != null || quality >= 0) return;
@@ -133,7 +156,7 @@ output{box-shadow:var(--rim)}
         active(13);
       } else {
         if (btn === resolution) { clearTimeout(hoverTimer); mouseMenu = false; openQuality(false); return; }
-        active(Number(btn.dataset.key));
+        active(Number(btn.dataset.key),false,true);
       }
     });
     panel.appendChild(menu);
@@ -325,11 +348,18 @@ output{box-shadow:var(--rim)}
       v.currentTime = point(e);
       show();
     };
-    host.onmousemove = function(){
+    host.onmousemove = function(e){
+      if (ready && quality < 0 && !cancelLookup && target == null) {
+        var hit = e.composedPath()[0];
+        var btn = hit.closest && hit.closest('button');
+        var index = rail.contains(hit) ? 0 : controls.indexOf(btn);
+        if (index < 0 && e.clientY > innerHeight * 0.86) index = lastButton;
+        if (index !== focusIndex) { focusControl(index); paint(); }
+      }
       if (panel.hidden) show();
       else if (ready && !v.paused && quality < 0 && !cancelLookup) {
         clearTimeout(hide);
-        hide = setTimeout(function(){panel.hidden=true;},3500);
+        hide = setTimeout(hidePanel,3500);
       }
     };
     var hide, timeout, closed = false, ready = false;
@@ -371,20 +401,24 @@ output{box-shadow:var(--rim)}
       skips[1].textContent = quality>=0 ? '>' : v.paused ? '+1 s' : '30 \u21b7';
       hint.textContent = quality >= 0 ? 'Arriba / Abajo   Calidad     OK  Elegir      Atr\u00e1s  Cancelar' :
         target != null ? 'Izq / Der   1 s     Mantener   Avance r\u00e1pido     OK   Reproducir aqu\u00ed     Atr\u00e1s   Cancelar' :
+        focusIndex === 0 ? 'Izq / Der   Buscar     Abajo   Botones     Arriba   Volver al video' :
+        focusIndex > 0 ? 'Izq / Der   Elegir control     OK   Usar     Arriba   Barra de progreso     Atr\u00e1s   Volver al video' :
         v.paused && ready ? 'OK   Reproducir     Izq / Der   Buscar por segundo     Arriba   Calidad     Atr\u00e1s   Salir' :
-        'OK   Pausa     Amarillo   Calidad     Izq / Der   30 s     Arriba / Abajo   Volumen     Atr\u00e1s   Salir';
+        'OK   Pausa     Mantener \u25bc   Controles     Izq / Der   30 s     Arriba / Abajo   Volumen     Atr\u00e1s   Salir';
 
     }
     function show() {
       panel.hidden = false;
       paint();
       clearTimeout(hide);
-      if (ready && !v.paused && quality < 0 && !cancelLookup) hide = setTimeout(function(){ panel.hidden = true; },3500);
+      if (ready && !v.paused && quality < 0 && !cancelLookup) hide = setTimeout(hidePanel,3500);
     }
     function blockOriginal() { original.pause(); }
     function close(reason) {
       if (closed) return;
       closed = true;
+      resetDown();
+      window.removeEventListener('blur',resetDown);
       clearTimeout(hoverTimer);
       clearTimeout(frameTimer);
       if (cancelLookup) cancelLookup();
@@ -457,7 +491,27 @@ output{box-shadow:var(--rim)}
       v.onerror = function(){ close('media error ' + (v.error ? v.error.code : 0)); };
       v.src = url;
     }
-    active = function(k,repeat) {
+    active = function(k,repeat,direct,release) {
+      if (release) {
+        var tap = downTimer !== null;
+        resetDown();
+        if (!tap || !ready || quality >= 0 || target != null || cancelLookup) return;
+        direct = true;
+      }
+      if (k === 40 && downHeld) return;
+      if (k !== 40 && downTimer !== null) resetDown();
+      if (ready && k === 40 && !direct && focusIndex < 0 && quality < 0 && target == null && !cancelLookup) {
+        if (repeat || downTimer !== null) return;
+        downTimer = setTimeout(function(){
+          downTimer = null;
+          downHeld = true;
+          if (!closed && ready && quality < 0 && target == null && !cancelLookup) {
+            focusControl(2);
+            show();
+          }
+        },450);
+        return;
+      }
       if (cancelLookup && k !== 413) {
         if ([27,10009,8].includes(k)) { cancelLookup(); show(); }
         return;
@@ -466,10 +520,28 @@ output{box-shadow:var(--rim)}
         if (anchor != null) v.currentTime = anchor;
         anchor = null; target = null; quality = -1; preview(null); show(); return;
       }
+      if ([27,10009,8].includes(k) && focusIndex >= 0 && !direct) {
+        focusControl(-1); show(); return;
+      }
       if ([27,10009,413,8].includes(k)) return close('back');
       if (!ready) return;
-      if (k === 405 && quality >= 0) { quality = -1; show(); return; }
-      if ((k === 405 || (v.paused && k === 38)) && target == null && quality < 0) {
+      if (!direct && focusIndex >= 0 && quality < 0 && target == null) {
+        if (k === 38 || k === 40) {
+          if (!repeat) focusControl(k === 38 ? (focusIndex === 0 ? -1 : 0) : lastButton);
+          show(); return;
+        }
+        if (focusIndex > 0 && (k === 37 || k === 39)) {
+          focusControl(1 + (focusIndex - 1 + (k === 37 ? 4 : 1)) % 5);
+          show(); return;
+        }
+        if (k === 13 && focusIndex > 0) {
+          if (focusIndex === 4) { openQuality(false); return; }
+          if (focusIndex === 5) return close('back');
+          k = Number(controls[focusIndex].dataset.key);
+        }
+        if (focusIndex === 0 && (k === 37 || k === 39) && !v.paused) v.pause();
+      }
+      if (v.paused && k === 38 && target == null && quality < 0) {
         openQuality(false); return;
       }
       if (quality >= 0) {
@@ -560,6 +632,7 @@ output{box-shadow:var(--rim)}
     if (e.type === 'keyup') {
       if (!held[k]) return;
       delete held[k];
+      if (k === 40 && active) active(k,false,false,true);
       if (k === 10252 && press) {
         var video = press.video;
         clearPress();
