@@ -1,13 +1,9 @@
-# Samsung TV Browser TEST 0.1.0
+# TV 0.2.0 local
 
-Experimental TizenBrew module derived from [TizenPortal 1120](https://github.com/axelnanol/tizenportal/tree/1120) by Alex Nolan. Independent project, unaffiliated with Samsung. MIT license.
+Build with Node 24, npm ci --ignore-scripts and npm run build. Run node session-regression.mjs. The Rollup output hook combines core/tv/shell.js, filter.js and clean.js with the compiled UI. Test the generated dist/tizenportal.js rather than the fragments.
 
-## Prueba en el televisor
+The additional filters run on top-level Eporner documents when a launch payload or same-origin session card selects adblock. These are a reviewed subset from PC Lab 0.1.7, based on EasyList and ABP filters. No remote scriptlets or extension network APIs are required. The normal TizenBrew injection path is used. Early requests, parser-created resources and cross-origin frame contents may escape filtering. Counters describe intercepted calls and hidden elements, not downloaded bytes.
 
-Una vez publicado el módulo y habilitado GitHub Pages, agrega Alumarket/SamsungTVBrowser como módulo GitHub en TizenBrew. Conserva el original. Abre Samsung TV Browser TEST y crea una tarjeta nueva con Ad Blocker. Usa la misma tarjeta para entrar al sitio. Pulsa una vez el botón azul en la portada y busca [TV TEST] profile=adblock source=launch. Abre una página interna en el mismo origen y comprueba profile=adblock source=session y [AdBlock]: Activated. Si aparece fallback, apunta el resultado. Evita compartir direcciones privadas en los registros.
+Compare the portal and video page logs for profile=adblock, source=launch then source=session and the [TV 0.2] counters. Check thumbnail preview, selection, first Play, pause, fullscreen and Back on real hardware. Local browser smoke tests do not establish TV performance.
 
-La prueba verifica la persistencia del perfil. No incorpora nuevos filtros. Para volver al original abre TizenPortal en TizenBrew.
-
-## Build
-
-Use Node 24. Run npm ci --ignore-scripts, node session-regression.mjs and npm run build. The compiled module is in dist. Keep package.json at the repository root.
+This build retains the public URL of the existing module for future deployment. It is not a standalone offline TV installer.

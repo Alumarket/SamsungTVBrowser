@@ -200,10 +200,10 @@ tpHud('Script loaded, waiting for DOM...');
  * bundle data regardless of what the host page does to its own URL.
  */
 var capturedHash = (function() {
-  try { return window.location.hash || ''; } catch(e) { return ''; }
+  try { return tvInitialHash || window.location.hash || ''; } catch(e) { return ''; }
 }());
 var capturedSearch = (function() {
-  try { return window.location.search || ''; } catch(e) { return ''; }
+  try { return tvInitialSearch || window.location.search || ''; } catch(e) { return ''; }
 }());
 
 /**
@@ -1746,6 +1746,13 @@ async function applyBundleToPage(card) {
   log('Applying bundle: ' + (bundle.name || appliedBundleName));
   tpHud('Applying: ' + (bundle.name || appliedBundleName));
   state.currentBundle = appliedBundleName;
+  if (tvStats && appliedBundleName === 'adblock') {
+    log('[TV 0.2] AdBlock active; document injection: ' + tvStats.phase);
+    tvStats.report = function() {
+      log('[TV 0.2] VAST=' + tvStats.ads + ' filtered=' + tvStats.blocked + ' hidden=' + tvStats.page);
+    };
+    tvStats.report();
+  }
   
   // Log manifest info if available
   if (bundle.manifest) {

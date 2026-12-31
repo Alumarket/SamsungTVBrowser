@@ -213,6 +213,14 @@ export default [
       name: 'TizenPortal',
       sourcemap: false,
     },
-    plugins,
+    plugins: [...plugins, {
+      name: 'tv-bootstrap',
+      generateBundle(options, output) {
+        const entry = Object.values(output).find(item => item.isEntry);
+        const load = file => readFileSync('./core/tv/' + file + '.js', 'utf8');
+        entry.code = load('shell').replace('/* FILTER */', () => load('filter'))
+          .replace('/* CLEAN */', () => load('clean')).replace('/* RUNTIME */', () => entry.code);
+      }
+    }],
   },
 ];
