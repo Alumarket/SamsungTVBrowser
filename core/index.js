@@ -1,3 +1,4 @@
+import { initAurora } from './aurora.js';
 import { playerBusy, monitorPlayback } from './playback.js';
 /**
  * TizenPortal Core Runtime
@@ -766,6 +767,7 @@ async function init() {
     log('Diagnostics panel initialized');
 
     // Step 5: Initialize pointer/mouse mode
+    if (!state.isPortalPage) initAurora(log, showToast);
     initPointer();
     log('Pointer mode initialized');
 
@@ -1084,7 +1086,7 @@ async function initTargetSite() {
   // Create color button hints
   createSiteToast();
   monitorPlayback(log);
-  showToast('TV TEST ' + VERSION + ' | Video', 2500);
+  showToast('TV TEST ' + VERSION + ' | 1 · Aurora', 3500);
 }
 
 function installCardPersistenceHooks() {
