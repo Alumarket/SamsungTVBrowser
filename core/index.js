@@ -528,6 +528,7 @@ function saveLastCard(card) {
     var payload = {
       cardId: card.id || null,
       name: card.name || '',
+      hintsPosition: card.hintsPosition || null,
       url: card.url || '',
       featureBundle: featureBundle || 'default',
       viewportMode: card.hasOwnProperty('viewportMode') ? card.viewportMode : null,
@@ -1345,6 +1346,7 @@ function getCardFromHash() {
       name: payload.cardName || 'Unknown Site',
       url: window.location.href.replace(/[#&]tp=[^&#]+/, ''),
       featureBundle: payload.bundleName || 'default',
+      hintsPosition: payload.hintsPosition || null,
       viewportMode: payload.viewportMode || null,
       focusOutlineMode: payload.focusOutlineMode || null,
       userAgent: payload.ua || null,
@@ -1386,6 +1388,9 @@ function normalizePayload(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
 
   var normalized = {};
+  if (['off','top-left','top-right','bottom-left','bottom-right'].indexOf(payload.hintsPosition) !== -1) {
+    normalized.hintsPosition = payload.hintsPosition;
+  }
   var bundleNames = getBundleNames ? getBundleNames() : [];
 
   if (typeof payload.bundleName === 'string') {
@@ -1504,6 +1509,7 @@ function getCardFromQuery() {
       name: payload.cardName || 'Unknown Site',
       url: window.location.href.replace(/[?&]tp=[^&#]+/, ''),
       featureBundle: payload.bundleName || 'default',
+      hintsPosition: payload.hintsPosition || null,
       viewportMode: payload.viewportMode || null,
       focusOutlineMode: payload.focusOutlineMode || null,
       userAgent: payload.ua || null,
@@ -1915,6 +1921,7 @@ function injectOverlayStyles() {
     '  width: 28px;',
     '  height: 28px;',
     '  background: rgba(255, 255, 255, 0.95);',
+    '  box-sizing: border-box;',
     '  border: 3px solid #00a8ff;',
     '  border-radius: 50%;',
     '  box-shadow: 0 0 8px rgba(0, 168, 255, 0.6), 0 0 16px rgba(0, 168, 255, 0.3), 0 2px 4px rgba(0, 0, 0, 0.5);',
@@ -2171,12 +2178,26 @@ function createSiteHints() {
     '<div class="tp-site-hint"><div class="tp-site-hint-key blue"></div><div class="tp-site-hint-text"><span>Console</span><span class="tp-site-hint-sub">Hold: Safe Mode</span></div></div>',
   ].join('');
   var portalConfig = configGet('tp_portal') || {};
-  var hintPosition = resolveHintsPosition(portalConfig);
+  var hintPosition = (state.currentCard && state.currentCard.hintsPosition) ||
+    (portalConfig.hintsPosition ? resolveHintsPosition(portalConfig) : 'top-right');
   applyHintsPosition(hints, hintPosition);
   if (hintPosition === 'off') {
     hints.style.display = 'none';
   }
-  document.body.appendChild(hints);
+  document.documentElement.appendChild(hints);
+  // Keep color shortcuts active, but remove the clickable overlay during playback.
+  function syncVideoHints() {
+    var playing = Array.prototype.some.call(document.querySelectorAll('video'), function(v) {
+      return !v.paused && !v.ended && v.getBoundingClientRect().width >= window.innerWidth * 0.35;
+    });
+    var fullscreen = document.fullscreenElement || document.webkitFullscreenElement;
+    hints.style.display = (hintPosition === 'off' || playing || fullscreen) ? 'none' : '';
+  }
+  ['playing','pause','ended','emptied','fullscreenchange','webkitfullscreenchange'].forEach(function(type) {
+    document.addEventListener(type, syncVideoHints, true);
+  });
+  window.addEventListener('resize', syncVideoHints);
+  syncVideoHints();
 
   // Define click actions: color -> { short, long }
   var siteHintConfig = {
@@ -2662,6 +2683,8 @@ function loadSite(card) {
     // Instead, pass bundle name and let the runtime look it up
     payload.bundleName = bundleName;
     payload.cardName = card.name;
+    payload.hintsPosition = state.isPortalPage ? resolveHintsPosition(configGet('tp_portal') || {}) :
+      (card.hintsPosition || (state.currentCard && state.currentCard.hintsPosition) || 'top-right');
     log('Payload will include bundleName: ' + bundleName + ' for target: ' + targetUrl.substring(0, 50));
     var json = JSON.stringify(payload);
     var encoded = btoa(unescape(encodeURIComponent(json)));

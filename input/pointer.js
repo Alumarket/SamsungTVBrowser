@@ -87,7 +87,21 @@ function createPointerElement() {
   pointerElement.className = 'tp-pointer';
   pointerElement.innerHTML = '<div class="tp-pointer-cursor"></div>';
   
-  document.body.appendChild(pointerElement);
+  // Body transforms on video pages can move fixed children during scrolling.
+  document.documentElement.appendChild(pointerElement);
+  pointerElement.style.cssText = 'position:fixed!important;pointer-events:none!important;margin:0!important;transform:translate(-50%,-50%)!important;transition:opacity .15s!important';
+  var refreshPending = false;
+  function refreshPointer() {
+    if (!isActive || refreshPending) return;
+    refreshPending = true;
+    requestAnimationFrame(function() {
+      refreshPending = false;
+      if (isActive) setPointerPosition(posX, posY);
+    });
+  }
+  window.addEventListener('resize', refreshPointer);
+  window.addEventListener('scroll', refreshPointer, true);
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', refreshPointer);
   
   // Set up mouse move tracking for hover highlights
   document.addEventListener('mousemove', handleMouseMove, true);
@@ -98,6 +112,16 @@ function createPointerElement() {
 /**
  * Update pointer element position
  */
+function visibleCenter() {
+  if (pointerElement) {
+    var rect = pointerElement.getBoundingClientRect();
+    if (rect.width && rect.height) {
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }
+  }
+  return { x: posX, y: posY };
+}
+
 function updatePointerPosition() {
   if (!pointerElement) {
     console.error('TizenPortal [Pointer]: updatePointerPosition called but pointerElement is null');
@@ -108,7 +132,8 @@ function updatePointerPosition() {
   pointerElement.style.top = posY + 'px';
   
   // Update hover highlight
-  updateHoverHighlight(posX, posY);
+  var center = visibleCenter();
+  updateHoverHighlight(center.x, center.y);
 }
 
 /**
@@ -325,7 +350,8 @@ function scrollPage(amount) {
  * Click at current pointer position (direct document access)
  */
 function clickAtPointer() {
-  console.log('TizenPortal: Click at', posX, posY);
+  var center = visibleCenter();
+  console.log('[Pointer] request=' + posX + ',' + posY + ' visible=' + center.x + ',' + center.y);
   
   // Add click animation
   if (pointerElement) {
@@ -338,10 +364,10 @@ function clickAtPointer() {
   }
   
   // Get element at pointer position
-  var targetElement = document.elementFromPoint(posX, posY);
+  var targetElement = document.elementFromPoint(center.x, center.y);
   
   if (targetElement) {
-    simulateClick(targetElement, posX, posY);
+    simulateClick(targetElement, center.x, center.y);
   }
 }
 
@@ -359,7 +385,7 @@ function simulateClick(element, x, y) {
   // Focus the element first
   if (element.focus) {
     try {
-      element.focus();
+      element.focus({ preventScroll: true });
     } catch (err) {
       // Ignore
     }
@@ -399,7 +425,7 @@ function simulateClick(element, x, y) {
   if (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA') {
     // Text input - this should trigger IME
     try {
-      element.focus();
+      element.focus({ preventScroll: true });
     } catch (err) {
       // Ignore
     }
