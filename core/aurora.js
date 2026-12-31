@@ -3,6 +3,21 @@ import { isPointerActive, disablePointer, enablePointer } from '../input/pointer
 export function initAurora(log, toast) {
   var active = null;
   var held = {};
+  // Never persist signed media addresses or share them across pages or players.
+  var seen = new WeakMap();
+  function remember(v) {
+    if (!v || v.tagName !== 'VIDEO' || !v.closest('.video-js') ||
+        v.closest('.vjs-ad-playing,.vjs-live,.vjs-liveui') || v.mediaKeys ||
+        !v.videoHeight || !isFinite(v.duration) || v.duration <= 0) return;
+    var group = seen.get(v);
+    if (!group || group.page !== location.href || Math.abs(group.duration-v.duration)>1 ||
+        group.poster !== v.poster) {
+      group = {page:location.href,duration:v.duration,poster:v.poster,urls:{}};
+      seen.set(v,group);
+    }
+    group.urls[v.videoHeight] = v.currentSrc;
+  }
+  document.addEventListener('playing',function(e){remember(e.target);},true);
   function launch(original) {
     log('[Aurora] opening');
     var wasPaused = original.paused;
@@ -33,7 +48,14 @@ export function initAurora(log, toast) {
     marker.hidden = true;
     rail.appendChild(marker);
     var target = null, repeats = 0, quality = -1;
-    var sources = [{src:url,label:'Original'}];
+    var knob = document.createElement('em');
+    knob.style.cssText = 'position:absolute;top:50%;width:24px;height:24px;border-radius:50%;background:white;border:4px solid #28cdbd;transform:translate(-50%,-50%);pointer-events:none';
+    rail.appendChild(knob);
+    var menu = document.createElement('aside');
+    menu.style.cssText = 'margin-top:16px;color:#98ffeb;font:bold 23px Arial;white-space:pre-wrap';
+    panel.appendChild(menu);
+    var previewTimer, anchor = null;
+    var sources = [{src:url,label:original.videoHeight ? original.videoHeight+'p' : 'Original'}];
     function addSource(src,name) {
       try {
         var u = new URL(src,document.baseURI);
@@ -52,9 +74,22 @@ export function initAurora(log, toast) {
         addSource(x.src,x.label || x.res || x.height);
       });
     } catch (ignore) {}
+    remember(original);
+    var group = seen.get(original);
+    if (group && group.page === location.href && group.poster === original.poster &&
+        Math.abs(group.duration-original.duration)<=1) {
+      Object.keys(group.urls).forEach(function(h){ addSource(group.urls[h],h); });
+    }
+    try {
+      var options = player && player.options && player.options();
+      if (options && Array.isArray(options.sources)) options.sources.forEach(function(x){
+        if (x && x.src) addSource(x.src,x.label || x.res || x.height);
+      });
+    } catch (ignore) {}
     var selected = 0;
     log('[Aurora] sources=' + sources.length);
     function preview(t) {
+      clearTimeout(previewTimer);
       marker.hidden = t == null;
       if (t == null) return;
       label.textContent = clock(t);
@@ -82,6 +117,12 @@ export function initAurora(log, toast) {
           } catch (ignore) {}
         }
       }
+      // Reuse only the paused Aurora element. Never create a second decoder.
+      if (target != null && v.paused && t === target) {
+        previewTimer = setTimeout(function(){
+          if (!closed && ready && v.paused && target === t && !v.seeking) v.currentTime = t;
+        },550);
+      }
     }
     function point(e) {
       var r = rail.getBoundingClientRect();
@@ -91,7 +132,7 @@ export function initAurora(log, toast) {
     rail.onmouseleave = function(){ preview(target); };
     rail.onclick = function(e){
       if (!ready) return;
-      target = null; quality = -1; preview(null);
+      anchor = null; target = null; quality = -1; preview(null);
       v.currentTime = point(e);
       show();
     };
@@ -100,10 +141,17 @@ export function initAurora(log, toast) {
     function clock(n) { return Math.floor(n/60) + ':' + ('0'+Math.floor(n%60)).slice(-2); }
     function paint() {
       if (panel.hidden) return;
+      knob.style.left = (ready ? 100*(target == null ? v.currentTime : target)/v.duration : 0)+'%';
+      menu.hidden = !ready || !v.paused;
+      menu.textContent = quality >= 0 ? (sources.length === 1 ?
+        'Solo '+sources[0].label+' detectada. Prueba otra calidad en el sitio y vuelve a Aurora.' :
+        sources.map(function(x,i){return i === quality ? '[ '+x.label+' ]' : x.label;}).join('      ')) :
+        target != null ? 'Destino   '+clock(target)+'      |      Inicio   '+clock(anchor) :
+        'ARRIBA   Calidad  ('+sources.length+')       |       IZQ / DER   Vista previa';
       hint.textContent = quality >= 0 ? 'Calidad   <   '+sources[quality].label+'   >     OK  Elegir      Atr\u00e1s  Cancelar' :
         target != null ? 'Izq / Der   1 s     Mantener   Avance r\u00e1pido     OK   Reproducir aqu\u00ed     Atr\u00e1s   Cancelar' :
         v.paused && ready ? 'OK   Reproducir     Izq / Der   Buscar por segundo     Arriba   Calidad     Atr\u00e1s   Salir' :
-        'OK   Pausa y opciones     Izq / Der   30 s     Arriba / Abajo   Volumen     Atr\u00e1s   Salir';
+        'OK   Pausa y calidad     Izq / Der   30 s     Arriba / Abajo   Volumen     Atr\u00e1s   Salir';
       status.textContent = ready ? (v.paused ? 'Pausa   ' : '') + clock(v.currentTime) + ' / ' + clock(v.duration) + '   ' + v.videoHeight + 'p' + '   ·   Vol ' + (v.muted ? 0 : Math.round(v.volume*100)) + '%' : 'Abriendo MP4…';
       bar.style.width = (v.duration ? 100*v.currentTime/v.duration : 0) + '%';
     }
@@ -120,9 +168,10 @@ export function initAurora(log, toast) {
       active = null;
       clearTimeout(hide);
       clearTimeout(timeout);
+      clearTimeout(previewTimer);
       window.removeEventListener('pagehide', leave);
       original.removeEventListener('play', blockOriginal);
-      var time = ready ? v.currentTime : start;
+      var time = anchor != null ? anchor : ready ? v.currentTime : start;
       v.pause();
       v.removeAttribute('src');
       v.load();
@@ -173,12 +222,12 @@ export function initAurora(log, toast) {
     }
     active = function(k,repeat) {
       if (ready && (target != null || quality >= 0) && [27,10009,8].includes(k)) {
-        target = null; quality = -1; preview(null); show(); return;
+        if (anchor != null) v.currentTime = anchor;
+        anchor = null; target = null; quality = -1; preview(null); show(); return;
       }
       if ([27,10009,413,8].includes(k)) return close('back');
       if (!ready) return;
       if (v.paused && k === 38 && target == null && quality < 0) {
-        if (sources.length === 1) { hint.textContent = 'Solo '+v.videoHeight+'p disponible. Elige otra calidad en el sitio antes de abrir Aurora.'; return; }
         quality = selected;
         show(); return;
       }
@@ -197,6 +246,7 @@ export function initAurora(log, toast) {
         show(); return;
       }
       if (v.paused && (k === 37 || k === 39)) {
+        if (target == null) anchor = v.currentTime;
         repeats = repeat ? repeats+1 : 0;
         var step = repeats > 14 ? 30 : repeats > 4 ? 5 : 1;
         var base = target == null ? Math.floor(v.currentTime) : target;
@@ -205,7 +255,8 @@ export function initAurora(log, toast) {
       }
       if (target != null) {
         if (![13,10252,32,415].includes(k)) return;
-        v.currentTime = target;
+        if (Math.abs(v.currentTime-target)>0.05) v.currentTime = target;
+        anchor = null;
         target = null;
         preview(null);
       }
