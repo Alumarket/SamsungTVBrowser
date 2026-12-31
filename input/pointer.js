@@ -91,6 +91,7 @@ function syncPlayer() {
   var root = document.fullscreenElement || document.webkitFullscreenElement;
   if (root && (root.matches('video,iframe,object,embed') || !root.querySelector('video'))) root = null;
   if (root === playerRoot) return;
+  releaseVolume();
   playerRoot = root;
   (root || document.documentElement).appendChild(pointerElement);
   clearHoverHighlight();
@@ -161,6 +162,29 @@ function visibleCenter() {
   return { x: posX, y: posY };
 }
 
+var volumePanel = null;
+function releaseVolume() {
+  if (volumePanel) volumePanel.classList.remove('tp-volume-open');
+  volumePanel = null;
+}
+
+function playerHover(target, center) {
+  var panel = target && target.closest('.vjs-volume-panel');
+  if (panel !== volumePanel) {
+    releaseVolume();
+    if (panel) {
+      volumePanel = panel;
+      panel.classList.add('tp-volume-open');
+      panel.dispatchEvent(new MouseEvent('mouseover', {bubbles:true, view:window, clientX:center.x, clientY:center.y}));
+    }
+  }
+  if (target && target.closest('.video-js,#movieplayer,.vjs-control-bar')) {
+    target.dispatchEvent(new MouseEvent('mousemove', {bubbles:true, view:window, clientX:center.x, clientY:center.y}));
+    return true;
+  }
+  return false;
+}
+
 function updatePointerPosition() {
   if (!pointerElement) {
     console.error('TizenPortal [Pointer]: updatePointerPosition called but pointerElement is null');
@@ -172,7 +196,9 @@ function updatePointerPosition() {
   
   // Update hover highlight
   var center = visibleCenter();
+  var overPlayer = playerHover(document.elementFromPoint(center.x, center.y), center);
   if (playerRoot) {
+    if (overPlayer) return;
     var target = document.elementFromPoint(center.x, center.y);
     if (target && playerRoot.contains(target)) {
       target.dispatchEvent(new MouseEvent('mousemove', { bubbles:true, clientX:center.x, clientY:center.y, view:window }));
@@ -210,6 +236,7 @@ export function enablePointer() {
 export function disablePointer() {
   if (!isActive) return;
   
+  releaseVolume();
   temporaryPointer = false;
   isActive = false;
   configWrite('pointerMode', false);
