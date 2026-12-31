@@ -17,7 +17,7 @@ export function initAurora(log, toast) {
     }
     group.urls[v.videoHeight] = v.currentSrc;
   }
-  document.addEventListener('playing',function(e){remember(e.target);},true);
+
   function launch(original) {
     log('[Aurora] opening');
     var wasPaused = original.paused;
@@ -28,26 +28,7 @@ export function initAurora(log, toast) {
     host.id = 'tp-aurora';
     host.style.cssText = 'position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;background:black!important';
     var shadow = host.attachShadow({mode:'closed'});
-    shadow.innerHTML = `<style>
-:host{--ice:#adc4e9;--shine:linear-gradient(148deg,#ffffff29,#ffffff06 47%,#ffffff13);--rim:inset 0 1px 1px #ffffff59,inset 0 -1px 2px #ffffff24,0 .4em 1.5em #0004}
-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:black}
-section{position:absolute;bottom:4%;left:5%;right:5%;border:1px solid #ffffff45;border-radius:1.65em;padding:1.2em 1.55em .9em;background:var(--shine),linear-gradient(110deg,#273446ef,#11141dec 50%,#192331ef);box-shadow:var(--rim);color:white;font:clamp(14px,1.3vw,30px) Arial,sans-serif}
-header,nav,footer{display:flex;align-items:center;gap:.7em}
-header{display:grid;grid-template-columns:1fr auto 1fr;margin-top:.7em}
-footer{justify-self:end}b{font-size:.77em;letter-spacing:.18em;color:var(--ice)}
-span{display:block;font-variant-numeric:tabular-nums;margin-top:.15em}
-div{background:#ffffff40;border-radius:1em}i{display:block;background:var(--ice);height:100%;border-radius:1em}
-button{color:white;font:inherit;background:#ffffff0d;border:1px solid #ffffff30;min-width:2.55em;height:2.55em;border-radius:2em;cursor:pointer;padding:0 .65em}
-button.main{background:var(--shine),#ffffff26;box-shadow:var(--rim);height:3.1em;width:3.1em}
-button:hover,button:focus,button.chosen{background:var(--ice);color:#101724;outline:2px solid #fff;outline-offset:3px}
-small{display:block;text-align:center;font-size:.82em;color:#e3eaf6;margin-top:.75em;white-space:pre-wrap}
-aside{text-align:center;color:var(--ice);margin-top:.8em;font-size:.9em}
-aside button{margin:.25em;font-weight:bold;min-width:5em}
-output{box-shadow:var(--rim)}
-</style><video playsinline></video><section><div><i></i></div>
-<header><article><b>AURORA</b><span></span></article>
-<nav><button data-key="37" aria-label="Retroceder">&#8630; 30</button><button class="main" data-key="13" aria-label="Reproducir o pausar"></button><button data-key="39" aria-label="Adelantar">30 &#8631;</button></nav>
-<footer><button class="resolution" data-key="38">HD</button><button data-key="27" aria-label="Volver">&#8617;</button></footer></header><small></small></section>`;
+    shadow.innerHTML = '<style>video{position:absolute;width:100%;height:100%;object-fit:contain;background:black}section{position:absolute;bottom:5%;left:5%;right:5%;border:1px solid #ffffff45;border-radius:24px;padding:24px 32px;background:linear-gradient(115deg,#102f41f5,#181634ed);color:white;font:24px Arial}b{color:#82f9e4;letter-spacing:3px}span{float:right}div{height:7px;background:#ffffff38;margin:18px 0;border-radius:6px}i{display:block;background:#56eadb;height:100%;border-radius:6px}small{color:#d3dfef;font-size:21px}</style><video playsinline></video><section><b>AURORA</b><span></span><div><i></i></div><small>OK  Pausa / Reproducir　 ◀ ▶  30 s　 ▲ ▼  Volumen　 Atrás  Volver al sitio</small></section>';
     var v = shadow.querySelector('video');
     var panel = shadow.querySelector('section');
     var status = shadow.querySelector('span');
@@ -56,9 +37,9 @@ output{box-shadow:var(--rim)}
     var rail = bar.parentNode;
     rail.style.position = 'relative';
     rail.style.cursor = 'pointer';
-    rail.style.height = '.38em';
+    rail.style.height = '14px';
     var marker = document.createElement('output');
-    marker.style.cssText = 'position:absolute;bottom:20px;background:#11141df5;color:white;border:1px solid #ffffff45;border-radius:12px;padding:8px;text-align:center;font:22px Arial;transform:translateX(-50%);pointer-events:none';
+    marker.style.cssText = 'position:absolute;bottom:20px;background:#082838;color:#9fffea;border:1px solid #6edbc7;border-radius:12px;padding:8px;text-align:center;font:22px Arial;transform:translateX(-50%);pointer-events:none';
     var thumb = document.createElement('figure');
     thumb.style.cssText = 'margin:0 auto 5px;background-repeat:no-repeat';
     var label = document.createElement('strong');
@@ -68,23 +49,10 @@ output{box-shadow:var(--rim)}
     rail.appendChild(marker);
     var target = null, repeats = 0, quality = -1;
     var knob = document.createElement('em');
-    knob.style.cssText = 'position:absolute;top:50%;width:24px;height:24px;border-radius:50%;background:white;border:3px solid #adc4e9;transform:translate(-50%,-50%);pointer-events:none';
+    knob.style.cssText = 'position:absolute;top:50%;width:24px;height:24px;border-radius:50%;background:white;border:4px solid #28cdbd;transform:translate(-50%,-50%);pointer-events:none';
     rail.appendChild(knob);
     var menu = document.createElement('aside');
-    var main = shadow.querySelector('.main');
-    var resolution = shadow.querySelector('.resolution');
-    var skips = shadow.querySelectorAll('nav button:not(.main)');
-    panel.addEventListener('click',function(e) {
-      var btn = e.target.closest('button');
-      if (!btn || !ready || !active) return;
-      if (btn.hasAttribute('data-index')) {
-        quality = Number(btn.dataset.index);
-        active(13);
-      } else {
-        if (btn === resolution && !v.paused) v.pause();
-        active(Number(btn.dataset.key));
-      }
-    });
+    menu.style.cssText = 'margin-top:16px;color:#98ffeb;font:bold 23px Arial;white-space:pre-wrap';
     panel.appendChild(menu);
     var previewTimer, anchor = null;
     var sources = [{src:url,label:original.videoHeight ? original.videoHeight+'p' : 'Original'}];
@@ -156,70 +124,38 @@ output{box-shadow:var(--rim)}
         show();
       }
       if (entry.src) return load();
-      var timer, poll, previous = original.currentSrc, last = 'no-change';
-      var preload = original.getAttribute('preload');
+      var timer;
       function finish() {
         clearTimeout(timer);
-        clearInterval(poll);
-        root.removeEventListener('loadedmetadata',check,true);
-        root.removeEventListener('loadeddata',check,true);
-        root.removeEventListener('play',check,true);
-        if (preload === null) original.removeAttribute('preload');
-        else original.setAttribute('preload',preload);
+        original.removeEventListener('loadedmetadata', resolved);
+        original.removeEventListener('loadeddata', resolved);
         cancelLookup = null;
       }
-      function fail(reason) {
+      function fail() {
         finish();
         show();
-        hint.textContent = 'No se pudo cargar '+entry.label+' ('+reason+'). Se conserva la calidad anterior.';
-        log('[Aurora] unavailable '+entry.label+' reason='+reason);
+        hint.textContent = 'No se pudo cargar '+entry.label+'. Se conserva la calidad anterior.';
+        log('[Aurora] unavailable '+entry.label);
       }
-      function check(event) {
-        if (closed || cancelLookup !== finish) return;
-        if (location.href !== page || !root.isConnected || root.closest('.vjs-ad-playing')) return fail('context');
-        var candidate = event && event.target.tagName === 'VIDEO' ? event.target : root.querySelector('video');
-        if (!candidate || !candidate.isConnected) { last = 'no-video'; return; }
-        if (candidate !== original && !root.contains(original)) {
-          original.removeEventListener('play',blockOriginal);
-          original = candidate;
-          preload = original.getAttribute('preload');
-          original.addEventListener('play',blockOriginal);
-          log('[Aurora] video replaced');
-        }
-        if (candidate !== original) return;
-        if (!original.paused) original.pause();
-        if (original.preload === 'none') original.preload = 'metadata';
-        var src = original.currentSrc;
-        if (src === previous && original.videoHeight !== parseInt(entry.label,10)) return;
-        if (!src || !original.readyState || !original.videoHeight) { last = 'metadata'; return; }
-        if (original.mediaKeys || !/^https?:\/\/[^?#]+[.]mp4(?:[?#]|$)/i.test(src)) { last = 'not-mp4'; return; }
-        if (original.videoHeight !== parseInt(entry.label,10)) { last = 'height-'+original.videoHeight; return; }
-        if (!isFinite(original.duration) || Math.abs(original.duration-v.duration)>1) { last = 'duration'; return; }
+      function resolved() {
+        if (closed || !cancelLookup || !original.videoHeight) return;
+        if (location.href !== page || original.mediaKeys || original.videoHeight !== parseInt(entry.label,10) ||
+            !isFinite(original.duration) || Math.abs(original.duration-v.duration)>1 ||
+            !/^https?:\/\/[^?#]+[.]mp4(?:[?#]|$)/i.test(original.currentSrc)) return fail();
         finish();
-        url = entry.src = src;
+        url = entry.src = original.currentSrc;
         remember(original);
         log('[Aurora] resolved '+entry.label);
         load();
       }
-      scanMenu();
-      if (!entry.node || !root.contains(entry.node) || page !== location.href) return fail('menu');
+      if (!entry.node || !root.contains(entry.node) || page !== location.href) return fail();
       menuRequested = true;
       cancelLookup = finish;
-      root.addEventListener('loadedmetadata',check,true);
-      root.addEventListener('loadeddata',check,true);
-      root.addEventListener('play',check,true);
-      if (original.preload === 'none') original.preload = 'metadata';
-      timer = setTimeout(function(){ fail(last); },10000);
-      poll = setInterval(check,250);
+      original.addEventListener('loadedmetadata',resolved);
+      original.addEventListener('loadeddata',resolved);
+      timer = setTimeout(fail,9000);
       show();
-      try {
-        var item = entry.node;
-        var before = original.getAttribute('src');
-        item.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,buttons:1}));
-        item.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,cancelable:true}));
-        if (before === original.getAttribute('src') && root.contains(item)) item.click();
-        check();
-      } catch (ignore) { if (cancelLookup) fail('click'); }
+      try { entry.node.click(); } catch (ignore) { fail(); }
     }
     scanMenu();
     var selected = 0;
@@ -280,26 +216,16 @@ output{box-shadow:var(--rim)}
       if (cancelLookup) { menu.textContent = "Consultando calidad en el sitio..."; return; }
       knob.style.left = (ready ? 100*(target == null ? v.currentTime : target)/v.duration : 0)+'%';
       menu.hidden = !ready || !v.paused;
-      main.textContent = v.paused ? '\u25b6' : '\u275a\u275a';
-      resolution.textContent = ready ? v.videoHeight+'p' : 'HD';
-      skips[0].textContent = quality>=0 ? '<' : v.paused ? '-1 s' : '\u21b6 30';
-      skips[1].textContent = quality>=0 ? '>' : v.paused ? '+1 s' : '30 \u21b7';
-      menu.textContent = '';
-      if (quality >= 0 && sources.length > 1) {
-        sources.forEach(function(x,i) {
-          var chip = document.createElement('button');
-          chip.textContent = x.label;
-          chip.dataset.index = i;
-          if (i === quality) chip.className = 'chosen';
-          menu.appendChild(chip);
-        });
-      } else if (quality >= 0) menu.textContent = 'Solo '+sources[0].label+' detectada. Elige otra calidad en el sitio.';
-      else if (target != null) menu.textContent = 'Destino   '+clock(target)+'    |    Inicio   '+clock(anchor);
+      menu.textContent = quality >= 0 ? (sources.length === 1 ?
+        'Solo '+sources[0].label+' detectada. Prueba otra calidad en el sitio y vuelve a Aurora.' :
+        sources.map(function(x,i){return i === quality ? '[ '+x.label+' ]' : x.label;}).join('      ')) :
+        target != null ? 'Destino   '+clock(target)+'      |      Inicio   '+clock(anchor) :
+        'ARRIBA   Calidad  ('+sources.length+')       |       IZQ / DER   Vista previa';
       hint.textContent = quality >= 0 ? 'Calidad   <   '+sources[quality].label+'   >     OK  Elegir      Atr\u00e1s  Cancelar' :
         target != null ? 'Izq / Der   1 s     Mantener   Avance r\u00e1pido     OK   Reproducir aqu\u00ed     Atr\u00e1s   Cancelar' :
         v.paused && ready ? 'OK   Reproducir     Izq / Der   Buscar por segundo     Arriba   Calidad     Atr\u00e1s   Salir' :
         'OK   Pausa y calidad     Izq / Der   30 s     Arriba / Abajo   Volumen     Atr\u00e1s   Salir';
-      status.textContent = ready ? (v.paused ? 'Pausa   ' : '') + clock(v.currentTime) + ' / ' + clock(v.duration) + '   ' + '   ·   Vol ' + (v.muted ? 0 : Math.round(v.volume*100)) + '%' : 'Abriendo MP4…';
+      status.textContent = ready ? (v.paused ? 'Pausa   ' : '') + clock(v.currentTime) + ' / ' + clock(v.duration) + '   ' + v.videoHeight + 'p' + '   ·   Vol ' + (v.muted ? 0 : Math.round(v.volume*100)) + '%' : 'Abriendo MP4…';
       bar.style.width = (v.duration ? 100*v.currentTime/v.duration : 0) + '%';
     }
     function show() {
@@ -442,13 +368,14 @@ output{box-shadow:var(--rim)}
   }
   function attach(v) {
     if (!v || v.tagName !== 'VIDEO') return;
+    remember(v);
     var root = v.closest('.video-js');
     if (!root || root === v || root.querySelector('.tp-aurora-launch')) return;
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'tp-aurora-launch';
     btn.textContent = '▶  AURORA';
-    btn.style.cssText = 'position:absolute!important;top:6%!important;left:4%!important;width:172px!important;height:54px!important;background:#192331ed!important;color:#adc4e9!important;border:1px solid #ffffff65!important;border-radius:27px!important;font:bold 20px Arial!important;z-index:1000!important;pointer-events:auto!important;cursor:pointer';
+    btn.style.cssText = 'position:absolute!important;top:6%!important;left:4%!important;width:172px!important;height:54px!important;background:#103748!important;color:#89fff1!important;border:1px solid #65daca!important;border-radius:27px!important;font:bold 20px Arial!important;z-index:1000!important;pointer-events:auto!important;cursor:pointer';
     btn.addEventListener('click',function(e){
       e.preventDefault();
       e.stopPropagation();
@@ -458,7 +385,7 @@ output{box-shadow:var(--rim)}
     log('[Aurora] button ready');
   }
   document.addEventListener('playing',function(e){ attach(e.target); },true);
-  document.querySelectorAll('.video-js video').forEach(attach);
+  document.querySelectorAll('.video-js video').forEach(function(v){ if (!v.paused) attach(v); });
   var press = null;
   function clearPress() {
     if (press) clearTimeout(press.timer);
