@@ -9,6 +9,28 @@ export function playerBusy() {
   return false;
 }
 
+// Probe only the current document. Do not inject platform APIs into remote sites
+// or log media URLs, which can contain temporary credentials.
+function nativeStatus(v) {
+  var state = 'no-webapis';
+  try {
+    var api = window.webapis;
+    if (api) {
+      var av = api.avplay;
+      state = 'no-avplay';
+      if (av && typeof av.getState === 'function' && typeof av.open === 'function') {
+        var value = av.getState();
+        state = /^(NONE|IDLE|READY|PLAYING|PAUSED)$/.test(value) ? value : 'unknown';
+      }
+    }
+  } catch (err) { state = 'access-error'; }
+  var url = (v.currentSrc || '').split(/[?#]/)[0];
+  var source = v.srcObject ? 'object' : /^blob:/i.test(url) ? 'blob' :
+    !/^https?:/i.test(url) ? 'other' : /[.]m3u8$/i.test(url) ? 'HLS' :
+    /[.]mpd$/i.test(url) ? 'DASH' : /[.]mp4$/i.test(url) ? 'MP4' : 'HTTP';
+  return '[AVPlay] api=' + state + ' src=' + source + ' keys=' + !!v.mediaKeys;
+}
+
 export function monitorPlayback(log) {
   var events = ['seeking','seeked','playing','waiting','stalled','error','pause','ended'];
   function report(e) {
@@ -55,6 +77,7 @@ export function monitorPlayback(log) {
     }
     function sample(seconds) {
       if (!valid()) return stop();
+      if (seconds === 25) log(nativeStatus(v));
       report({target:v, type:'seek+' + seconds});
       if (typeof v.requestVideoFrameCallback !== 'function' ||
           typeof v.cancelVideoFrameCallback !== 'function') {
@@ -75,7 +98,7 @@ export function monitorPlayback(log) {
     }
     function observe() {
       if (!valid() || v.seeking) return stop();
-      log('[TV video] seek without preview');
+      log(nativeStatus(v));
       var times = [2, 7, 14, 25];
       var previous = 0;
       function next() {
