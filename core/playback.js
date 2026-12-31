@@ -27,43 +27,54 @@ export function monitorPlayback(log) {
       ' video=' + style.visibility + '/' + style.opacity +
       (quality ? ' frames=' + quality.totalVideoFrames + ' dropped=' + quality.droppedVideoFrames : ''));
   }
-  // One bounded A/B/A trial per remote seek. Never move the pointer or change media time.
+  // Alternate repaint and baseline without simulating player activity.
   var stopTrial = null;
   document.addEventListener('tp-seek-trial', function(e) {
     if (stopTrial) stopTrial();
     var v = e.target;
     var root = v.closest('.video-js');
-    var player = root && root.player;
-    if (!player || typeof player.userActive !== 'function' ||
-        typeof player.reportUserActivity !== 'function' || v.paused) {
-      log('[TV video] trial unavailable');
-      return;
-    }
-    var start = Date.now();
+    if (!root || v.paused || v.ended || document.hidden) return;
+    var src = v.currentSrc;
+    var dot = document.createElement('span');
+    dot.setAttribute('aria-hidden','true');
+    dot.style.cssText = 'position:absolute;left:5%;top:6%;width:12px;height:12px;pointer-events:none;z-index:99;border-radius:50%';
+    var start = performance.now();
     var last = -1;
+    var bright = false;
+    var exits = ['pause','ended','emptied','error','loadstart'];
     function stop() {
       clearInterval(timer);
-      ['pause','ended','emptied','error'].forEach(function(name) { v.removeEventListener(name, stop); });
+      dot.remove();
+      exits.forEach(function(name) { v.removeEventListener(name, stop); });
       window.removeEventListener('pagehide', stop);
+      document.removeEventListener('visibilitychange', stop);
       stopTrial = null;
-      log('[TV video] trial end');
+      log('[TV video] repaint end +' + Math.round((performance.now()-start)/1000));
     }
     function tick() {
-      var phase = Math.floor((Date.now()-start)/10000);
-      if (phase >= 3 || !v.isConnected || v.paused || root.player !== player) return stop();
+      var phase = Math.floor((performance.now()-start)/10000);
+      if (!v.isConnected || v.paused || !root.contains(v) || v.currentSrc !== src) return stop();
+      if (phase >= 4) {
+        stop();
+        report({target:v, type:'finish +40'});
+        return;
+      }
       if (phase !== last) {
         last = phase;
-        log('[TV video] trial ' + (phase === 1 ? 'normal' : 'active') + ' +' + phase*10);
+        if (phase % 2) dot.remove();
+        else root.appendChild(dot);
+        report({target:v, type:(phase % 2 ? 'baseline +' : 'repaint +') + phase*10});
       }
-      if (phase !== 1) {
-        player.reportUserActivity();
-        if (!player.userActive()) player.userActive(true);
+      if (!(phase % 2)) {
+        bright = !bright;
+        dot.style.backgroundColor = bright ? '#52efe7' : '#168d99';
       }
     }
-    var timer = setInterval(tick, 500);
+    var timer = setInterval(tick, 250);
     stopTrial = stop;
-    ['pause','ended','emptied','error'].forEach(function(name) { v.addEventListener(name, stop); });
+    exits.forEach(function(name) { v.addEventListener(name, stop); });
     window.addEventListener('pagehide', stop);
+    document.addEventListener('visibilitychange', stop);
     tick();
   }, true);
   var samples = [];
