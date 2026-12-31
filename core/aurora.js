@@ -4,6 +4,8 @@ export function initAurora(log, toast) {
   var active = null;
   var held = {};
   function launch(original) {
+    log('[Aurora] opening');
+    var wasPaused = original.paused;
     var url = original.currentSrc;
     var start = original.currentTime;
     var pointer = isPointerActive();
@@ -49,7 +51,7 @@ export function initAurora(log, toast) {
         if (ready && reason === 'back') {
           try { original.currentTime = time; } catch (ignore) {}
         }
-        var p = original.play();
+        var p = !wasPaused && original.play();
         if (p && p.catch) p.catch(function(){toast('Pulsa Play para continuar',3000);});
       }
       log('[Aurora] ' + reason);
@@ -77,6 +79,7 @@ export function initAurora(log, toast) {
       v.onplaying = function(){
         if (closed) return;
         clearTimeout(timeout);
+        if (!ready) log('[Aurora] playing');
         ready = true;
         show();
       };
@@ -111,15 +114,78 @@ export function initAurora(log, toast) {
       document.exitFullscreen().then(open,function(){close('fullscreen');});
     } else open();
   }
+  function start(original) {
+    if (active || !original || !original.isConnected) return;
+    if (original.closest('.vjs-ad-playing,.vjs-live,.vjs-liveui')) return;
+    if (original.mediaKeys || !/^https?:\/\/[^?#]+\.mp4(?:[?#]|$)/i.test(original.currentSrc)) {
+      toast('Aurora requiere un MP4 directo',3000); return;
+    }
+    launch(original);
+  }
+  function attach(v) {
+    if (!v || v.tagName !== 'VIDEO') return;
+    var root = v.closest('.video-js');
+    if (!root || root === v || root.querySelector('.tp-aurora-launch')) return;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'tp-aurora-launch';
+    btn.textContent = '▶  AURORA';
+    btn.style.cssText = 'position:absolute!important;top:6%!important;left:4%!important;width:172px!important;height:54px!important;background:#103748!important;color:#89fff1!important;border:1px solid #65daca!important;border-radius:27px!important;font:bold 20px Arial!important;z-index:1000!important;pointer-events:auto!important;cursor:pointer';
+    btn.addEventListener('click',function(e){
+      e.preventDefault();
+      e.stopPropagation();
+      start(root.querySelector('video'));
+    });
+    root.appendChild(btn);
+    log('[Aurora] button ready');
+  }
+  document.addEventListener('playing',function(e){ attach(e.target); },true);
+  document.querySelectorAll('.video-js video').forEach(attach);
+  var press = null;
+  function clearPress() {
+    if (press) clearTimeout(press.timer);
+    press = null;
+  }
+  window.addEventListener('blur', clearPress);
   function key(e) {
     var k = e.keyCode;
     if (e.type === 'keyup') {
       if (!held[k]) return;
       delete held[k];
+      if (k === 10252 && press) {
+        var video = press.video;
+        clearPress();
+        if (video.isConnected && !active) {
+          if (!video.paused) video.pause();
+          else {
+            var play = video.play();
+            if (play && play.catch) play.catch(function(){ toast('Usa Play en el sitio',2500); });
+          }
+        }
+      }
       e.preventDefault(); e.stopImmediatePropagation();
       return;
     }
+    if (held[k] && k === 10252 && e.repeat) {
+      e.preventDefault(); e.stopImmediatePropagation(); return;
+    }
     if (!active) {
+      if (k === 10252 && !e.repeat) {
+        var list = document.querySelectorAll('.video-js video');
+        for (var n=0; n<list.length; n++) {
+          var item = list[n];
+          if ((item.paused && (!item.currentTime || item.ended)) || item.clientWidth < innerWidth*0.35 ||
+              item.closest('.vjs-ad-playing,.vjs-live,.vjs-liveui')) continue;
+          e.preventDefault(); e.stopImmediatePropagation();
+          held[k] = true;
+          clearPress();
+          press = {video:item, timer:setTimeout(function(){
+            clearPress();
+            start(item);
+          },850)};
+          return;
+        }
+      }
       if (e.repeat || !(k === 49 || (e.altKey && k === 80))) return;
       if (e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
       var videos = document.querySelectorAll('.video-js video');
@@ -132,10 +198,7 @@ export function initAurora(log, toast) {
       if (!original) return;
       held[k] = true;
       e.preventDefault(); e.stopImmediatePropagation();
-      if (original.mediaKeys || !/^https?:\/\/[^?#]+\.mp4(?:[?#]|$)/i.test(original.currentSrc)) {
-        toast('Aurora requiere un MP4 directo',3000); return;
-      }
-      launch(original);
+      start(original);
       return;
     }
     if (![8,13,19,27,32,37,38,39,40,49,80,412,413,415,417,10009,10252,403,404,405,406].includes(k)) return;

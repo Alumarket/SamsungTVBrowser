@@ -1086,7 +1086,7 @@ async function initTargetSite() {
   // Create color button hints
   createSiteToast();
   monitorPlayback(log);
-  showToast('TV TEST ' + VERSION + ' | 1 · Aurora', 3500);
+  showToast('TV TEST ' + VERSION + ' | Aurora · Mantén Play/Pausa', 3500);
 }
 
 function installCardPersistenceHooks() {
@@ -1901,6 +1901,7 @@ function injectOverlayStyles() {
   style.textContent = [
     '/* TizenPortal Overlay Styles */',
     '',
+    '.video-js.vjs-user-inactive.vjs-playing .tp-aurora-launch:not(:focus) {display:none!important}',
     '/* Pointer cursor - Samsung Tizen-style circular cursor */',
     '.vjs-control-bar .vjs-volume-panel.tp-volume-open.vjs-volume-panel-horizontal {width:10em!important;overflow:visible!important}',
     '.vjs-volume-panel.tp-volume-open .vjs-volume-control {visibility:visible!important;opacity:1!important;display:flex!important;pointer-events:auto!important}',
