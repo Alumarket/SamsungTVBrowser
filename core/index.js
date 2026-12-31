@@ -1588,6 +1588,7 @@ async function applyLateCardBundle(card) {
     featureLoader.resetBundleNavigableSelectors();
 
     state.currentCard = card;
+    if (updateSiteHints) updateSiteHints(card.hintsPosition);
     applyUserAgentOverride(resolveUserAgentMode(card));
     await applyBundleToPage(card);
   } catch (e) {
@@ -2162,6 +2163,7 @@ function injectOverlayStyles() {
 /**
  * Create color button hints for target sites
  */
+var updateSiteHints = null;
 function createSiteHints() {
   // Create toast element (used by showToast)
   var toast = document.createElement('div');
@@ -2177,27 +2179,31 @@ function createSiteHints() {
     '<div class="tp-site-hint"><div class="tp-site-hint-key yellow"></div><div class="tp-site-hint-text"><span>Portal</span><span class="tp-site-hint-sub">Hold: Add Site</span></div></div>',
     '<div class="tp-site-hint"><div class="tp-site-hint-key blue"></div><div class="tp-site-hint-text"><span>Console</span><span class="tp-site-hint-sub">Hold: Safe Mode</span></div></div>',
   ].join('');
-  var portalConfig = configGet('tp_portal') || {};
-  var hintPosition = (state.currentCard && state.currentCard.hintsPosition) ||
-    (portalConfig.hintsPosition ? resolveHintsPosition(portalConfig) : 'top-right');
-  applyHintsPosition(hints, hintPosition);
-  if (hintPosition === 'off') {
-    hints.style.display = 'none';
-  }
-  document.documentElement.appendChild(hints);
-  // Keep color shortcuts active, but remove the clickable overlay during playback.
+  // Portal storage belongs to a different origin. Without an explicit
+  // preference, keep the site unobstructed until a payload arrives.
+  var hintPosition;
   function syncVideoHints() {
-    var playing = Array.prototype.some.call(document.querySelectorAll('video'), function(v) {
-      return !v.paused && !v.ended && v.getBoundingClientRect().width >= window.innerWidth * 0.35;
+    var player = Array.prototype.some.call(document.querySelectorAll('video'), function(v) {
+      return v.getBoundingClientRect().width >= window.innerWidth * 0.35;
     });
-    var fullscreen = document.fullscreenElement || document.webkitFullscreenElement;
-    hints.style.display = (hintPosition === 'off' || playing || fullscreen) ? 'none' : '';
+    var hide = hintPosition === 'off' || player || document.fullscreenElement || document.webkitFullscreenElement;
+    if (hide) {
+      if (hints.parentNode) hints.parentNode.removeChild(hints);
+    } else if (!hints.parentNode) {
+      document.documentElement.appendChild(hints);
+    }
   }
-  ['playing','pause','ended','emptied','fullscreenchange','webkitfullscreenchange'].forEach(function(type) {
+  updateSiteHints = function(position) {
+    hintPosition = position || 'off';
+    applyHintsPosition(hints, hintPosition);
+    syncVideoHints();
+  };
+  updateSiteHints(state.currentCard && state.currentCard.hintsPosition);
+  ['loadstart','loadedmetadata','playing','pause','ended','emptied','fullscreenchange','webkitfullscreenchange'].forEach(function(type) {
     document.addEventListener(type, syncVideoHints, true);
   });
   window.addEventListener('resize', syncVideoHints);
-  syncVideoHints();
+  window.addEventListener('pageshow', syncVideoHints);
 
   // Define click actions: color -> { short, long }
   var siteHintConfig = {
@@ -2558,6 +2564,7 @@ function applyHintsPosition(element, position) {
 }
 
 function setPortalHintsPosition(position) {
+  if (updateSiteHints) updateSiteHints(position);
   var hints = document.getElementById('tp-hints');
   if (!hints) return;
   var pos = position || 'bottom-left';
@@ -2605,7 +2612,11 @@ function loadSite(card) {
   showToast('Loading ' + (card.name || card.url) + ' (bundle: ' + bundleName + ')...');
   tpHud('Launch: ' + (card.name || card.url) + ' | bundle: ' + bundleName);
 
-  // Store current card in state
+  // Resolve before replacing the originating card and saving the session.
+  card = Object.assign({}, card, {
+    hintsPosition: state.isPortalPage ? resolveHintsPosition(configGet('tp_portal') || {}) :
+      ((state.currentCard && state.currentCard.hintsPosition) || card.hintsPosition || 'off')
+  });
   state.currentCard = card;
   
   // Pre-save card to sessionStorage BEFORE navigating.
@@ -2683,8 +2694,7 @@ function loadSite(card) {
     // Instead, pass bundle name and let the runtime look it up
     payload.bundleName = bundleName;
     payload.cardName = card.name;
-    payload.hintsPosition = state.isPortalPage ? resolveHintsPosition(configGet('tp_portal') || {}) :
-      (card.hintsPosition || (state.currentCard && state.currentCard.hintsPosition) || 'top-right');
+    payload.hintsPosition = card.hintsPosition;
     log('Payload will include bundleName: ' + bundleName + ' for target: ' + targetUrl.substring(0, 50));
     var json = JSON.stringify(payload);
     var encoded = btoa(unescape(encodeURIComponent(json)));
