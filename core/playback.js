@@ -27,66 +27,102 @@ export function monitorPlayback(log) {
       ' video=' + style.visibility + '/' + style.opacity +
       (quality ? ' frames=' + quality.totalVideoFrames + ' dropped=' + quality.droppedVideoFrames : ''));
   }
-  // Alternate repaint and baseline without simulating player activity.
-  var stopTrial = null;
+  // Only remote Video.js VOD seeks dispatch this event. Never retry play.
+  var cancel = null;
   document.addEventListener('tp-seek-trial', function(e) {
-    if (stopTrial) stopTrial();
+    if (cancel) cancel();
     var v = e.target;
     var root = v.closest('.video-js');
-    if (!root || v.paused || v.ended || document.hidden) return;
     var src = v.currentSrc;
-    var dot = document.createElement('span');
-    dot.setAttribute('aria-hidden','true');
-    dot.style.cssText = 'position:absolute;left:5%;top:6%;width:12px;height:12px;pointer-events:none;z-index:99;border-radius:50%';
-    var start = performance.now();
-    var last = -1;
-    var bright = false;
+    var timer, probe, frame;
     var exits = ['pause','ended','emptied','error','loadstart'];
-    function stop() {
-      clearInterval(timer);
-      dot.remove();
-      exits.forEach(function(name) { v.removeEventListener(name, stop); });
-      window.removeEventListener('pagehide', stop);
-      document.removeEventListener('visibilitychange', stop);
-      stopTrial = null;
-      log('[TV video] repaint end +' + Math.round((performance.now()-start)/1000));
+    function valid() {
+      return root && root.contains(v) && v.isConnected && !document.hidden &&
+        !v.paused && !v.ended && !v.error && v.currentSrc === src &&
+        !root.classList.contains('vjs-ad-playing');
     }
-    function tick() {
-      var phase = Math.floor((performance.now()-start)/10000);
-      if (!v.isConnected || v.paused || !root.contains(v) || v.currentSrc !== src) return stop();
-      if (phase >= 4) {
-        stop();
-        report({target:v, type:'finish +40'});
+    if (!valid()) return;
+    var ownPause;
+    function stop() {
+      if (ownPause) v.removeEventListener("pause", ownPause);
+      clearTimeout(timer);
+      clearTimeout(probe);
+      if (frame != null) v.cancelVideoFrameCallback(frame);
+      v.removeEventListener('seeked', schedule);
+      v.removeEventListener('seeking', stop);
+      exits.forEach(function(name) { v.removeEventListener(name, stop); });
+      document.removeEventListener('visibilitychange', stop);
+      window.removeEventListener('pagehide', stop);
+      cancel = null;
+    }
+    function sample(seconds) {
+      if (!valid()) return stop();
+      report({target:v, type:'resume+' + seconds});
+      if (typeof v.requestVideoFrameCallback !== 'function' ||
+          typeof v.cancelVideoFrameCallback !== 'function') {
+        log('[TV video] frame callback unavailable');
         return;
       }
-      if (phase !== last) {
-        last = phase;
-        if (phase % 2) dot.remove();
-        else root.appendChild(dot);
-        report({target:v, type:(phase % 2 ? 'baseline +' : 'repaint +') + phase*10});
-      }
-      if (!(phase % 2)) {
-        bright = !bright;
-        dot.style.backgroundColor = bright ? '#52efe7' : '#168d99';
-      }
+      frame = v.requestVideoFrameCallback(function(now, data) {
+        frame = null;
+        clearTimeout(probe);
+        log('[TV video] +' + seconds + ' presented=' + data.presentedFrames +
+          ' media=' + data.mediaTime.toFixed(2));
+      });
+      probe = setTimeout(function() {
+        v.cancelVideoFrameCallback(frame);
+        frame = null;
+        log('[TV video] +' + seconds + ' frame timeout');
+      }, 1200);
     }
-    var timer = setInterval(tick, 250);
-    stopTrial = stop;
+    function resume() {
+      if (!valid() || v.seeking || v.readyState < 2) return stop();
+      // Consume the pause generated here, but respect subsequent user pauses.
+      v.removeEventListener('pause', stop);
+      ownPause = function() {
+        v.removeEventListener('pause', ownPause);
+        if (cancel !== stop) return;
+        if (v.paused) return stop();
+        v.addEventListener('pause', stop);
+      };
+      v.addEventListener('pause', ownPause);
+      try {
+        v.pause();
+        var result = v.play();
+        if (result && result.catch) result.catch(failed);
+      } catch (err) { return failed(err); }
+      log('[TV video] resume once');
+      var times = [2, 7, 14, 25];
+      var previous = 0;
+      function next() {
+        if (!times.length) { timer = setTimeout(stop, 1500); return; }
+        var seconds = times.shift();
+        timer = setTimeout(function() {
+          sample(seconds);
+          if (cancel === stop) next();
+        }, (seconds-previous)*1000);
+        previous = seconds;
+      }
+      next();
+    }
+    function failed(err) {
+      log('[TV video] resume failed ' + err.name);
+      if (cancel === stop) stop();
+    }
+    function schedule() {
+      if (v.seeking) return;
+      clearTimeout(timer);
+      v.removeEventListener('seeked', schedule);
+      v.addEventListener('seeking', stop);
+      timer = setTimeout(resume, 350);
+    }
+    cancel = stop;
     exits.forEach(function(name) { v.addEventListener(name, stop); });
-    window.addEventListener('pagehide', stop);
     document.addEventListener('visibilitychange', stop);
-    tick();
-  }, true);
-  var samples = [];
-  document.addEventListener('seeking', function(e) {
-    var video = e.target;
-    if (video.tagName !== 'VIDEO' || video.clientWidth < window.innerWidth * 0.35) return;
-    samples.forEach(function(id) { clearTimeout(id); });
-    samples = [1,6,16,26,36].map(function(seconds) {
-      return setTimeout(function() {
-        if (video.isConnected) report({target:video, type:'seek+' + seconds});
-      }, seconds*1000);
-    });
+    window.addEventListener('pagehide', stop);
+    timer = setTimeout(stop, 15000);
+    if (v.seeking) v.addEventListener('seeked', schedule);
+    else schedule();
   }, true);
   events.forEach(function(name) { document.addEventListener(name, report, true); });
 }
