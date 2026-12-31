@@ -287,7 +287,10 @@ function playerHover(target, center) {
     var actual = document.elementFromPoint(center.x, center.y);
     if (actual && root.contains(actual)) target = actual;
   }
-  moveThroughPlayer(root ? target : null, root, center);
+  // TV 0.2.13: keep the controls awake and hit testing intact, but do
+  // not synthesize timeline mouse events or mirror preview hover styles.
+  var timeline = root && target.closest('.video-js .vjs-progress-control');
+  moveThroughPlayer(root && !timeline ? target : null, root, center);
   var panel = target && target.closest('.vjs-volume-panel');
   if (panel !== volumePanel) {
     releaseVolume();

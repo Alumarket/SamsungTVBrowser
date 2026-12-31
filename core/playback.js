@@ -42,9 +42,7 @@ export function monitorPlayback(log) {
         !root.classList.contains('vjs-ad-playing');
     }
     if (!valid()) return;
-    var ownPause;
     function stop() {
-      if (ownPause) v.removeEventListener("pause", ownPause);
       clearTimeout(timer);
       clearTimeout(probe);
       if (frame != null) v.cancelVideoFrameCallback(frame);
@@ -57,7 +55,7 @@ export function monitorPlayback(log) {
     }
     function sample(seconds) {
       if (!valid()) return stop();
-      report({target:v, type:'resume+' + seconds});
+      report({target:v, type:'seek+' + seconds});
       if (typeof v.requestVideoFrameCallback !== 'function' ||
           typeof v.cancelVideoFrameCallback !== 'function') {
         log('[TV video] frame callback unavailable');
@@ -75,23 +73,9 @@ export function monitorPlayback(log) {
         log('[TV video] +' + seconds + ' frame timeout');
       }, 1200);
     }
-    function resume() {
-      if (!valid() || v.seeking || v.readyState < 2) return stop();
-      // Consume the pause generated here, but respect subsequent user pauses.
-      v.removeEventListener('pause', stop);
-      ownPause = function() {
-        v.removeEventListener('pause', ownPause);
-        if (cancel !== stop) return;
-        if (v.paused) return stop();
-        v.addEventListener('pause', stop);
-      };
-      v.addEventListener('pause', ownPause);
-      try {
-        v.pause();
-        var result = v.play();
-        if (result && result.catch) result.catch(failed);
-      } catch (err) { return failed(err); }
-      log('[TV video] resume once');
+    function observe() {
+      if (!valid() || v.seeking) return stop();
+      log('[TV video] seek without preview');
       var times = [2, 7, 14, 25];
       var previous = 0;
       function next() {
@@ -105,16 +89,12 @@ export function monitorPlayback(log) {
       }
       next();
     }
-    function failed(err) {
-      log('[TV video] resume failed ' + err.name);
-      if (cancel === stop) stop();
-    }
     function schedule() {
       if (v.seeking) return;
       clearTimeout(timer);
       v.removeEventListener('seeked', schedule);
       v.addEventListener('seeking', stop);
-      timer = setTimeout(resume, 350);
+      observe();
     }
     cancel = stop;
     exits.forEach(function(name) { v.addEventListener(name, stop); });
